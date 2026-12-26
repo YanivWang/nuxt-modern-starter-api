@@ -9,7 +9,7 @@ export function packageFor(pkg, name, { has }) {
     delete pkg.devDependencies["@types/multer"];
   }
   if (!has("roles")) delete pkg.scripts["db:grant-admin"];
-  return JSON.stringify(pkg, null, 2);
+  return pkg;
 }
 
 export function configure(path, source, name, { has }, port) {

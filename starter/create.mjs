@@ -4,6 +4,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { configure, packageFor } from "./config.mjs";
 import { includeFile, migrations, render, selectFeatures } from "./features.mjs";
+import { lockfileFor } from "./lockfile.mjs";
 
 const root = path.dirname(import.meta.dirname);
 const { values, positionals } = parseArgs({
@@ -22,8 +23,10 @@ const port = Number(values["port-base"] ?? 15000 + offset * 5);
 if (!Number.isInteger(port) || port < 1024 || port > 65531) throw new Error("端口起点须为 1024 至 65531 的整数");
 const parent = fs.realpathSync(path.dirname(target));
 if (parent === root || parent.startsWith(root + path.sep)) throw new Error("请在脚手架仓库外生成独立项目");
-fs.mkdirSync(target);
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+const manifest = packageFor(JSON.parse(read("package.json")), name, selection);
+const lockfile = lockfileFor(read("pnpm-lock.yaml"), manifest);
+fs.mkdirSync(target);
 function write(file, text) {
   const dest = path.join(target, file);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -77,8 +80,8 @@ write(
   "src/db/baseline.ts",
   `export const baseline = ${JSON.stringify(chain.map((m) => m.id.replace(/\.ts$/, ".js")))};\n`,
 );
-write("package.json", packageFor(JSON.parse(read("package.json")), name, selection));
-write("pnpm-lock.yaml", read("pnpm-lock.yaml"));
+write("package.json", JSON.stringify(manifest, null, 2));
+write("pnpm-lock.yaml", lockfile);
 write(
   "README.md",
   `# ${name}
@@ -98,8 +101,6 @@ const run = (command, args) =>
     stdio: "inherit",
     env: { ...process.env, APP_ENV: "test", NODE_ENV: "test" },
   });
-// 仅整理锁文件中已经存在的版本，不安装或执行第三方构建脚本。
-run("pnpm", ["install", "--lockfile-only", "--offline", "--ignore-scripts", "--no-frozen-lockfile"]);
 // 临时借用创建工具的依赖生成当前源码对应的契约。产物无需回链到本仓库。
 const link = path.join(target, "node_modules");
 fs.symlinkSync(path.join(root, "node_modules"), link, "junction");

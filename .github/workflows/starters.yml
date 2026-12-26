@@ -71,10 +71,14 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check assembly rules
-        run: node --test starter/features.test.mjs
+        run: node --test starter/*.test.mjs
       - name: Generate standalone backend
         env:
           FEATURES: ${{ matrix.features }}
+          # 生成阶段必须能脱离开发机的元数据缓存。下一步仍按锁文件正常安装。
+          npm_config_offline: "true"
+          npm_config_cache_dir: ${{ runner.temp }}/empty-pnpm-cache
+          npm_config_store_dir: ${{ runner.temp }}/empty-pnpm-store
         run: |
           if [ "$FEATURES" = base ]; then
             node starter/create.mjs "$RUNNER_TEMP/ci-api"
