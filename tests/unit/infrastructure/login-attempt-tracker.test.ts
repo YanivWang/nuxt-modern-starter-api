@@ -8,6 +8,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+import { REDIS_PREFIX } from "../../../src/env.js";
 import { createRedisLoginAttemptTracker } from "../../../src/infrastructure/auth/redis-login-attempt-tracker.js";
 
 import type { RedisConnection } from "../../../src/redis.js";
@@ -51,7 +52,11 @@ describe("redis login attempt tracker", () => {
     const failures = await tracker.recordFailure("Alice");
 
     expect(client.multi).toHaveBeenCalledOnce();
-    expect(calls).toEqual(["incr login:failed:alice", "expire login:failed:alice 900", "exec"]);
+    expect(calls).toEqual([
+      `incr ${REDIS_PREFIX}login:failed:alice`,
+      `expire ${REDIS_PREFIX}login:failed:alice 900`,
+      "exec",
+    ]);
     // 一条命令都不能走在事务之外
     expect(client.incr).not.toHaveBeenCalled();
     expect(client.expire).not.toHaveBeenCalled();
@@ -66,8 +71,8 @@ describe("redis login attempt tracker", () => {
     await tracker.recordFailure("  ALICE  ");
     await tracker.reset("Alice");
 
-    expect(calls[0]).toBe("incr login:failed:alice");
-    expect(client.del).toHaveBeenCalledWith("login:failed:alice");
+    expect(calls[0]).toBe(`incr ${REDIS_PREFIX}login:failed:alice`);
+    expect(client.del).toHaveBeenCalledWith(`${REDIS_PREFIX}login:failed:alice`);
   });
 
   it("never locks anyone out when redis is not configured", async () => {

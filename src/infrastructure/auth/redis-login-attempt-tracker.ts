@@ -2,13 +2,13 @@
  * 文件职责：用 Redis 实现登录失败计数与账号锁定的 LoginAttemptTracker Port。
  * 无 Redis 时降级为「从不锁定」的空实现，保证服务仍可运行，但会记录一次告警。
  */
-import { LOGIN_LOCKOUT_SECONDS, LOGIN_MAX_FAILED_ATTEMPTS } from "../../env.js";
+import { REDIS_PREFIX, LOGIN_LOCKOUT_SECONDS, LOGIN_MAX_FAILED_ATTEMPTS } from "../../env.js";
 import { logger } from "../../utils/logger.js";
 
 import type { LoginAttemptTracker } from "../../modules/auth/ports/login-attempt-tracker.port.js";
 import { redisCommand, type RedisConnection } from "../../redis.js";
 
-const KEY_PREFIX = "login:failed:";
+const KEY_PREFIX = REDIS_PREFIX + "login:failed:";
 
 /** 用户名统一小写并截断，避免大小写变体绕过计数、超长用户名撑大 key。 */
 const counterKey = (username: string) => `${KEY_PREFIX}${username.trim().toLowerCase().slice(0, 100)}`;

@@ -1,0 +1,55 @@
+import { DataTypes } from "sequelize";
+
+import type { QueryInterface } from "sequelize";
+import type { MigrationFn } from "umzug";
+
+export const up: MigrationFn<QueryInterface> = async ({ context }) => {
+  await context.createTable("NewsArticles", {
+    id: {
+      type: DataTypes.INTEGER,
+      autoIncrement: true,
+      primaryKey: true,
+    },
+    slug: {
+      type: DataTypes.STRING(120),
+      allowNull: false,
+      comment: "对外的文章标识，路由与缓存失效路径都用它",
+    },
+    title: {
+      type: DataTypes.JSON,
+      allowNull: false,
+      comment: '按 locale 存的标题，形如 { "zh-CN": ..., "en-US": ... }',
+    },
+    description: {
+      type: DataTypes.JSON,
+      allowNull: false,
+    },
+    body: {
+      type: DataTypes.JSON,
+      allowNull: false,
+      comment: "按 locale 存的正文段落数组",
+    },
+    // 存字符串而不是 DATEONLY：契约把 publishedAt 定义为不透明字符串，
+    // 换成日期类型会在读回时被驱动重新格式化，响应体与 OpenAPI 对不上。
+    publishedAt: {
+      type: DataTypes.STRING(32),
+      allowNull: false,
+    },
+    createdAt: {
+      type: DataTypes.DATE,
+      allowNull: false,
+    },
+    updatedAt: {
+      type: DataTypes.DATE,
+      allowNull: false,
+    },
+  });
+
+  await context.addIndex("NewsArticles", ["slug"], { name: "news_articles_slug_unique", unique: true });
+  await context.addIndex("NewsArticles", ["publishedAt", "createdAt"], { name: "news_articles_published_idx" });
+
+};
+
+export const down: MigrationFn<QueryInterface> = async ({ context }) => {
+  await context.dropTable("NewsArticles");
+};

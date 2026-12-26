@@ -1,6 +1,6 @@
 /**
  * 文件职责：从 Express Request 中提取匹配到的路由模板。
- * 用于日志中记录 /api/uploads/large/:uploadId 这类模板路径，而不是高基数的真实 URL。
+ * 用于日志中记录 /api/v1/items/:id 这类模板路径，而不是高基数的真实 URL。
  */
 import type { Request } from "express";
 

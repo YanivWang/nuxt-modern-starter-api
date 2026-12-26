@@ -45,6 +45,7 @@ services:
     restart: unless-stopped
     environment:
       DB_HOST: mysql
+      DB_PORT: "3306"
       REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in the compose env file}@redis:6379
       LOG_TO_FILE: "false"
     depends_on:

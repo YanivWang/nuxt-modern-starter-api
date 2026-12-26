@@ -1,6 +1,6 @@
 # 公开内容模块
 
-公开内容模块位于 `src/modules/content/`，为 Nuxt 前端营销页提供新闻与定价页数据。读接口无需登录；写接口需要登录。
+公开内容模块位于 `src/modules/content/`，为 Nuxt 前端营销页提供新闻与定价页数据。读接口允许匿名访问，写接口需要管理员身份。生成工程可以单独选用只读新闻，定价和种子数据仅在示例中保留。
 
 ## 文件职责
 
@@ -22,7 +22,7 @@ src/modules/content/
     NewsArticles 模型：双语字段以 JSON 列整体存放
 
   pricing.data.ts
-    定价页 hardcoded 数据源
+    完整示例的静态套餐数据，由 pricing.ts 做本地化
 
   index.ts
     模块公开入口：createContentModule() 接收两个 Port 并返回 routes/service
@@ -243,7 +243,9 @@ Body: { "paths": ["/news", "/news/{slug}", "/en/news", "/en/news/{slug}"] }
 | `NUXT_REVALIDATE_URL` | Nuxt revalidate 接口地址；未配置则静默跳过 |
 | `REVALIDATE_SECRET`   | 与前端约定的密钥；未配置则静默跳过         |
 
-两者只要有一个缺失，Adapter 就直接返回、不发请求也不写日志。只有请求发出后失败（非 2xx 或异常）才会记 `revalidate_failed` warning，且不影响新闻写接口本身的成功响应。
+`NEWS_PATHS` 可指定逗号分隔的列表页路径，默认是 `/news,/en/news`。每篇新闻会同时刷新列表与对应的详情路径。
+
+地址与凭据只要有一个缺失，Adapter 就直接返回、不发请求也不写日志。只有请求发出后失败（非 2xx 或异常）才会记 `revalidate_failed` warning，且不影响新闻写接口本身的成功响应。
 
 ## 与前端协作
 

@@ -2,6 +2,7 @@
  * 文件职责：配置 Umzug 数据库迁移器。
  * 迁移上下文是 Sequelize QueryInterface，迁移执行记录存放在数据库中。
  */
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +10,7 @@ import { SequelizeStorage, Umzug } from "umzug";
 
 import { logger } from "../utils/logger.js";
 
+import { baseline } from "./baseline.js";
 import { database } from "./index.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -19,7 +21,15 @@ const migrationName = (name: string) => name.replace(/\.ts$/, ".js");
 
 class MigrationStorage extends SequelizeStorage {
   override async executed() {
-    return [...new Set((await super.executed()).map(migrationName))];
+    const history = [...new Set((await super.executed()).map(migrationName))];
+    const available = new Set(readdirSync(path.join(__dirname, "migrations")).map(migrationName));
+    for (const id of baseline) {
+      if (!available.has(id)) throw new Error("缺少必需迁移 " + id);
+    }
+    for (const id of history) {
+      if (!available.has(id)) throw new Error("迁移历史不属于此项目或迁移文件缺失 " + id);
+    }
+    return history;
   }
 
   override async unlogMigration({ name }: { name: string }) {

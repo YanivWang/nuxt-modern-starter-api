@@ -1,20 +1,10 @@
-/**
- * 文件职责：周期性清理会随时间单调增长的数据。
- *
- * 每张只增不减的表和每个只写不删的目录，最终都会变成一次生产事故。
- * 这里统一调度两类清理：过期/已撤销的 refresh token 会话行，以及掉线遗留的大文件上传临时分片。
- */
-import { CLEANUP_INTERVAL_MS, REFRESH_TOKEN_RETENTION_DAYS, UPLOAD_TEMP_RETENTION_HOURS } from "../../env.js";
+/** 同一进程内不重入，独立任务失败不阻止后续清理。 */
+import { CLEANUP_INTERVAL_MS } from "../../env.js";
 import { logger, serializeError } from "../../utils/logger.js";
 
-import type { LargeUploadStorage } from "../../modules/upload/index.js";
+export type CleanupTask = () => Promise<Record<string, number>>;
 
-type CleanupDependencies = {
-  purgeExpiredSessions: (retentionDays: number) => Promise<number>;
-  largeUploads: LargeUploadStorage;
-};
-
-export function createCleanupScheduler({ purgeExpiredSessions, largeUploads }: CleanupDependencies) {
+export function createCleanupScheduler(tasks: Record<string, CleanupTask>) {
   let timer: NodeJS.Timeout | null = null;
   let running = false;
 
@@ -23,17 +13,15 @@ export function createCleanupScheduler({ purgeExpiredSessions, largeUploads }: C
     if (running) return;
     running = true;
     try {
-      const removedSessions = await purgeExpiredSessions(REFRESH_TOKEN_RETENTION_DAYS);
-      const uploads = await largeUploads.purgeStale(UPLOAD_TEMP_RETENTION_HOURS);
-      logger.info("cleanup_completed", {
-        removedRefreshTokens: removedSessions,
-        removedUploadDirs: uploads.removedUploads,
-        removedUploadSessions: uploads.removedSessions,
-        removedUploadMarkers: uploads.removedMarkers,
-      });
-    } catch (error) {
-      // 清理失败不能影响在线服务，记录后等待下一轮。
-      logger.error("cleanup_failed", { error: serializeError(error) });
+      const totals: Record<string, number> = {};
+      for (const [name, task] of Object.entries(tasks)) {
+        try {
+          Object.assign(totals, await task());
+        } catch (error) {
+          logger.error("cleanup_failed", { name, error: serializeError(error) });
+        }
+      }
+      logger.info("cleanup_completed", totals);
     } finally {
       running = false;
     }

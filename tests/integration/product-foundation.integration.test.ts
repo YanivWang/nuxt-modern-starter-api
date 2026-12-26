@@ -5,7 +5,7 @@
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { createTestRuntime, resetRedisState, startTestServer, stopTestServer } from "./support/test-runtime.js";
+import { createTestRuntime, startTestServer, stopTestServer } from "./support/test-runtime.js";
 import { DOCUMENT_CONTENT_LIMIT } from "../../src/modules/document/document.schema.js";
 
 import type { AppRuntime } from "../../src/runtime.js";
@@ -42,10 +42,7 @@ async function registerAndLogin(username = uniqueUsername(), password = "passwor
 describe("product foundation API", () => {
   beforeAll(async () => {
     runtime = createTestRuntime();
-    server = startTestServer(runtime);
-    await runtime.connect();
-    // 限流 / 登录失败计数 / JWT 黑名单都带 TTL 存在 Redis 里，不清理会跨运行残留
-    await resetRedisState(runtime);
+    server = await startTestServer(runtime);
   });
 
   beforeEach(async () => {
@@ -53,6 +50,7 @@ describe("product foundation API", () => {
   });
 
   afterAll(async () => {
+    if (!server) return;
     await cleanDatabase().catch(() => {});
     await stopTestServer(server);
     await runtime.disconnect();

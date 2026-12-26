@@ -23,15 +23,17 @@ function fakeRepository(overrides: Partial<ContentRepository> = {}): ContentRepo
   return {
     listNews: vi.fn(() => Promise.resolve({ articles: [article], total: 1 })),
     findNews: vi.fn(() => Promise.resolve(article)),
+    // @starter news-write
     createNews: vi.fn(() => Promise.resolve(article)),
     updateNews: vi.fn(() => Promise.resolve(article)),
     deleteNews: vi.fn(() => Promise.resolve(true)),
-    getPricing: vi.fn(),
+    // @end
     ...overrides,
   };
 }
 
 describe("content service ports", () => {
+  // @starter news-write
   it("uses repository data and notifies the revalidator after a mutation", async () => {
     const revalidateNews = vi.fn();
     const service = createContentService(fakeRepository(), { revalidateNews });
@@ -41,11 +43,11 @@ describe("content service ports", () => {
     expect(revalidateNews).toHaveBeenCalledWith("demo");
   });
 
+  // @end
   it("computes hasMore from the rows actually returned, not from the requested limit", async () => {
     const service = createContentService(
       // 最后一页：offset 20，本页只有 1 条，总数 21 —— 已经到底了。
       fakeRepository({ listNews: vi.fn(() => Promise.resolve({ articles: [article], total: 21 })) }),
-      { revalidateNews: vi.fn() },
     );
 
     await expect(service.listNews("zh-CN", { limit: 20, offset: 20 })).resolves.toMatchObject({
@@ -56,7 +58,6 @@ describe("content service ports", () => {
   it("reports hasMore while rows remain beyond the current page", async () => {
     const service = createContentService(
       fakeRepository({ listNews: vi.fn(() => Promise.resolve({ articles: [article], total: 21 })) }),
-      { revalidateNews: vi.fn() },
     );
 
     await expect(service.listNews("zh-CN", { limit: 1, offset: 0 })).resolves.toMatchObject({
@@ -64,6 +65,7 @@ describe("content service ports", () => {
     });
   });
 
+  // @starter news-write
   it("skips revalidation when the write did not hit an existing article", async () => {
     const revalidateNews = vi.fn();
     const service = createContentService(
@@ -81,4 +83,5 @@ describe("content service ports", () => {
     await expect(service.deleteNews("missing")).resolves.toBe(false);
     expect(revalidateNews).not.toHaveBeenCalled();
   });
+  // @end
 });

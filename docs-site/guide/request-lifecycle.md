@@ -151,7 +151,7 @@ Express 4 默认不会自动捕获异步 controller 中 rejected Promise。
 
 特殊处理：
 
-- Multer 错误：`LIMIT_FILE_SIZE`、`LIMIT_FILE_COUNT`、`LIMIT_UNEXPECTED_FILE` 转成上传相关中文文案，返回 400。
+- 选装上传后由 `uploadError` 处理 Multer 错误，`LIMIT_FILE_SIZE`、`LIMIT_FILE_COUNT`、`LIMIT_UNEXPECTED_FILE` 转成上传相关中文文案，返回 400。
 - 图片类型守卫：multer `fileFilter` 抛出的「仅支持 jpeg…」错误直接原样返回 400。
 - `AppError`：按 BAD_REQUEST、UNAUTHORIZED、FORBIDDEN、NOT_FOUND、CONFLICT、GONE、INTERNAL 映射状态码；`expose: false` 的错误只返回统一文案。
 - Sequelize 未被业务 Service 转换的唯一键冲突：返回通用 `409 资源已存在`。

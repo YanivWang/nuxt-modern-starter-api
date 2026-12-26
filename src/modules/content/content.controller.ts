@@ -2,17 +2,19 @@
  * 文件职责：公开内容接口的 HTTP 适配层。
  * 负责从 Accept-Language 与 query 解析 locale，并把 Service 的空返回值映射为 404/409。
  */
-import { conflict, notFound } from "../../shared/errors/app-error.js";
+import { pricing } from "./pricing.js"; // @only example
+import { conflict } from "../../shared/errors/app-error.js"; // @only news-write
+import { notFound } from "../../shared/errors/app-error.js";
 import { getValidated } from "../../utils/getValidated.js";
 import { success } from "../../utils/response.js";
 
 import type { ContentService } from "./content.service.js";
 import type {
-  ValidatedCreateNewsSchema,
-  ValidatedGetPricingSchema,
+  ValidatedCreateNewsSchema, // @only news-write
+  ValidatedGetPricingSchema, // @only example
   ValidatedListNewsSchema,
   ValidatedNewsSlugSchema,
-  ValidatedPatchNewsSchema,
+  ValidatedPatchNewsSchema, // @only news-write
 } from "./content.schema.js";
 import type { Request, Response } from "express";
 
@@ -32,12 +34,15 @@ export function createContentController(service: ContentService) {
       if (!article) throw notFound("新闻不存在");
       return success(res, "获取新闻详情成功", { article });
     },
+    // @starter example
     getPricing: async (req: Request, res: Response) => {
       const { query } = getValidated<ValidatedGetPricingSchema>(req);
       return success(res, "获取定价页内容成功", {
-        pricing: await service.pricing(service.resolveLocale(acceptLanguage(req), query.locale)),
+        pricing: pricing(service.resolveLocale(acceptLanguage(req), query.locale)),
       });
     },
+    // @end
+    // @starter news-write
     createNews: async (req: Request, res: Response) => {
       const article = await service.createNews(getValidated<ValidatedCreateNewsSchema>(req).body);
       if (!article) throw conflict("新闻 slug 已存在");
@@ -54,6 +59,7 @@ export function createContentController(service: ContentService) {
       if (!(await service.deleteNews(params.slug))) throw notFound("新闻不存在");
       return success(res, "删除新闻成功");
     },
+    // @end
   };
 }
 

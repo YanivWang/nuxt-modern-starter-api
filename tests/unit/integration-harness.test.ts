@@ -35,6 +35,13 @@ describe("integration test harness", () => {
     expect(offenders, "这些集成测试没有用 startTestServer 起常驻 server").toEqual([]);
   });
 
+  it("never cleans a database after a rejected startup", () => {
+    for (const { source, name } of integrationTestFiles) {
+      expect(source, name).toContain("server = await startTestServer(runtime)");
+      expect(source, name).toMatch(/afterAll\(async \(\) => \{\s*if \(!server\) return;/);
+    }
+  });
+
   it("never hands the express app straight to supertest", () => {
     // request(runtime.app) / supertest(runtime.app) 都会让 supertest 自己起一个一次性 server
     const offenders = integrationTestFiles

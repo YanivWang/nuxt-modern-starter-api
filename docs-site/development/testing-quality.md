@@ -52,7 +52,7 @@ architecture:check
 - ESLint 规则通过。
 - Prettier 格式一致。
 - OpenAPI 生成物与源码同步。
-- 前端引入的契约副本没有落后于本仓库。
+- 配置 `API_CONSUMER_ROOT` 时校验消费者副本，缺失或漂移均失败。未配置时不访问相邻目录。
 - 单元测试和集成测试通过。
 - 生产 TypeScript 构建成功。
 
@@ -217,7 +217,7 @@ cross-env APP_ENV=test NODE_ENV=test vitest run --config vitest.integration.conf
 
 `tests/integration/support/test-runtime.ts` 会在连接和清表前强制校验 `APP_ENV=test`，并要求 `DB_NAME` 明确包含 `test`；不满足时直接拒绝运行。
 
-集成测试清理 Redis 前会检查 `REDIS_URL` 指向专用的非零逻辑库，CI 使用 `/1`。测试运行时默认关闭外部缓存刷新，回调用例显式提供测试地址和模拟的 `fetch`。上传相关的测试使用独立临时目录，测试结束时只清理本次创建的目录。
+集成测试清理 Redis 前会检查 `REDIS_URL` 指向专用的非零逻辑库，CI 使用 `/1`。清理使用当前应用和测试库的键前缀，保留其他工程的键。测试运行时默认关闭外部缓存刷新，回调用例显式提供测试地址和模拟的 `fetch`。上传相关的测试使用独立临时目录，测试结束时只清理本次创建的目录。
 
 当前 `tests/integration/auth.integration.test.ts` 覆盖：
 
@@ -246,7 +246,7 @@ cross-env APP_ENV=test NODE_ENV=test vitest run --config vitest.integration.conf
 - 无需登录即可按 `Accept-Language` / `locale` 获取本地化新闻列表与详情。
 - 未知新闻 slug 返回 404。
 - 无需登录即可获取本地化定价页内容。
-- 登录后可创建/更新/删除新闻，并触发 Nuxt revalidate（`paths` 含中英文新闻列表与详情）。
+- 管理员登录后可创建/更新/删除新闻，并触发 Nuxt revalidate（`paths` 含中英文新闻列表与详情）。
 - 未登录新闻写操作返回 401。
 
 ### 当前未覆盖（集成测试 gap）

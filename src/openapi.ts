@@ -9,50 +9,67 @@
 import yaml from "js-yaml";
 import { z } from "zod";
 
+// @starter news
 import {
   DEFAULT_PAGE_LIMIT,
   MAX_PAGE_LIMIT,
   paginationQuerySchema,
   paginationSchema,
 } from "./shared/http/pagination.js";
+// @end
 import { errorEnvelopeSchema, nullDataEnvelopeSchema } from "./shared/http/api-envelope.js";
+// @starter chunks
 import {
   MAX_LARGE_UPLOAD_CHUNKS,
   largeUploadIdParamsSchema,
   largeUploadInitSchema,
 } from "./modules/upload/large-upload.schema.js";
+// @end
+// @starter files
 import {
+  // @starter chunks
   chunkAcceptedEnvelopeSchema,
   chunkAcceptedSchema,
   emptyDataEnvelopeSchema,
   emptyDataSchema,
+  // @end
+  // @starter images
   imageUploadEnvelopeSchema,
   imageUploadResultSchema,
+  // @end
+  // @starter chunks
   largeUploadInitEnvelopeSchema,
   largeUploadInitResultSchema,
   largeUploadMergeEnvelopeSchema,
   largeUploadMergeResultSchema,
   largeUploadStatusEnvelopeSchema,
   largeUploadStatusSchema,
+  // @end
 } from "./modules/upload/upload.contract.js";
+// @end
+// @starter news
 import {
-  createNewsSchema,
-  getPricingSchema,
+  createNewsSchema, // @only news-write
+  getPricingSchema, // @only example
   listNewsSchema,
   newsSlugSchema,
-  patchNewsSchema,
+  patchNewsSchema, // @only news-write
 } from "./modules/content/content.schema.js";
 import {
   localizedNewsArticleSchema,
   localizedNewsSummarySchema,
+  // @starter example
   localizedPricingPageSchema,
   localizedPricingPlanSchema,
+  // @end
   newsArticleEnvelopeSchema,
-  newsArticleSchema,
+  newsArticleSchema, // @only news-write
   newsListEnvelopeSchema,
-  newsSourceEnvelopeSchema,
-  pricingEnvelopeSchema,
+  newsSourceEnvelopeSchema, // @only news-write
+  pricingEnvelopeSchema, // @only example
 } from "./modules/content/content.contract.js";
+// @end
+// @starter example
 import {
   createProjectSchema,
   patchProjectSchema,
@@ -66,6 +83,7 @@ import {
 } from "./modules/workspace/workspace.contract.js";
 import { documentIdParamsSchema, patchDocumentSchema } from "./modules/document/document.schema.js";
 import { documentDtoSchema, documentEnvelopeSchema } from "./modules/document/document.contract.js";
+// @end
 import { loginSchema, logoutSchema, refreshSchema, registerSchema } from "./modules/auth/auth.schema.js";
 import { authTokenPairEnvelopeSchema, authTokenPairSchema } from "./modules/auth/auth.contract.js";
 import { patchMyProfileSchema } from "./modules/user/user-profile.schema.js";
@@ -124,23 +142,31 @@ export type OpenApiSpec = {
  * 不带后缀的是信封里 data 的组成部分。
  */
 const RESPONSE_COMPONENTS = {
-  Pagination: paginationSchema,
+  Pagination: paginationSchema, // @only news
+  // @starter example
   ProjectDto: projectDtoSchema,
   DocumentDto: documentDtoSchema,
+  // @end
   AuthTokenPair: authTokenPairSchema,
   PublicUser: publicUserSchema,
   UserProfile: userProfileSchema,
-  NewsArticleSource: newsArticleSchema,
+  NewsArticleSource: newsArticleSchema, // @only news-write
+  // @starter news
   LocalizedNewsSummary: localizedNewsSummarySchema,
   LocalizedNewsArticle: localizedNewsArticleSchema,
+  // @end
+  // @starter example
   LocalizedPricingPlan: localizedPricingPlanSchema,
   LocalizedPricingPage: localizedPricingPageSchema,
-  ImageUploadResult: imageUploadResultSchema,
+  // @end
+  ImageUploadResult: imageUploadResultSchema, // @only images
+  // @starter chunks
   LargeUploadInitResult: largeUploadInitResultSchema,
   LargeUploadStatus: largeUploadStatusSchema,
   LargeUploadMergeResult: largeUploadMergeResultSchema,
   ChunkAccepted: chunkAcceptedSchema,
   EmptyData: emptyDataSchema,
+  // @end
 
   ErrorBody: errorEnvelopeSchema,
   NullDataBody: nullDataEnvelopeSchema,
@@ -148,20 +174,26 @@ const RESPONSE_COMPONENTS = {
   MeBody: meEnvelopeSchema,
   ProfileBody: profileEnvelopeSchema,
   UpdatedProfileBody: updatedProfileEnvelopeSchema,
+  // @starter news
   NewsListBody: newsListEnvelopeSchema,
   NewsArticleBody: newsArticleEnvelopeSchema,
-  NewsSourceBody: newsSourceEnvelopeSchema,
+  // @end
+  NewsSourceBody: newsSourceEnvelopeSchema, // @only news-write
+  // @starter example
   PricingBody: pricingEnvelopeSchema,
   ProjectListBody: projectListEnvelopeSchema,
   ProjectBody: projectEnvelopeSchema,
   ProjectCreatedBody: projectCreatedEnvelopeSchema,
   DocumentBody: documentEnvelopeSchema,
-  ImageUploadBody: imageUploadEnvelopeSchema,
+  // @end
+  ImageUploadBody: imageUploadEnvelopeSchema, // @only images
+  // @starter chunks
   LargeUploadInitResultBody: largeUploadInitEnvelopeSchema,
   LargeUploadStatusBody: largeUploadStatusEnvelopeSchema,
   LargeUploadMergeBody: largeUploadMergeEnvelopeSchema,
   ChunkAcceptedBody: chunkAcceptedEnvelopeSchema,
   EmptyDataBody: emptyDataEnvelopeSchema,
+  // @end
 } as const satisfies Record<string, z.ZodType>;
 
 /** 信封 component 的名字；ok() 只接受这些，避免把 data 层 schema 直接挂到响应上。 */
@@ -214,6 +246,7 @@ function jsonRequestBody(schema: z.ZodType): OpenApiOperation["requestBody"] {
   };
 }
 
+// @starter files
 function multipartRequestBody(fieldName: string, multiple: boolean): OpenApiOperation["requestBody"] {
   const fileSchema: OpenApiSchema = { type: "string", format: "binary" };
   return {
@@ -231,6 +264,7 @@ function multipartRequestBody(fieldName: string, multiple: boolean): OpenApiOper
     },
   };
 }
+// @end
 
 function bearerAuth() {
   return [{ bearerAuth: [] }];
@@ -294,6 +328,7 @@ function ok(
   };
 }
 
+// @starter news
 /** 列表接口共用的分页 query 参数，与 shared/http/pagination.ts 的运行时校验同源。 */
 function paginationParams() {
   return [
@@ -313,7 +348,9 @@ function paginationParams() {
     },
   ];
 }
+// @end
 
+// @starter chunks
 function uploadIdParam() {
   // 路径参数也从 Zod schema 转换，保持 controller 校验与 OpenAPI 描述一致。
   const schema = zodInputSchema(largeUploadIdParamsSchema.shape.params.shape.uploadId);
@@ -337,6 +374,7 @@ function chunkIndexParam() {
     },
   };
 }
+// @end
 
 export function generateOpenApiSpec(): OpenApiSpec {
   return {
@@ -345,7 +383,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
       title: "Nuxt Modern Starter API",
       version: "1.0.0",
       description:
-        "独立 Express API 服务脚手架，覆盖健康探针、认证、当前用户与资料、公开内容（新闻/定价）、项目、文档、普通图片上传与大文件分片上传。" +
+        "独立 Express API 服务脚手架，覆盖健康探针、认证、当前用户与资料、公开内容（新闻/定价）、项目、文档、普通图片上传与大文件分片上传。" + // @only example
         " 所有业务接口都在 /api/v1 前缀下。无版本的 /api 别名已下线，破坏性变更只通过抬版本号发布。",
     },
     servers: [
@@ -473,6 +511,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           responses: ok("更新后的当前用户扩展资料", "UpdatedProfileBody", { errors: ["401", "413"] }),
         },
       },
+      // @starter news
       "/api/v1/content/news": {
         get: {
           tags: ["公开内容"],
@@ -488,6 +527,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           ],
           responses: ok("本地化新闻列表（摘要，不含正文），data 含 articles 与 pagination", "NewsListBody"),
         },
+        // @starter news-write
         post: {
           tags: ["公开内容"],
           summary: "创建新闻",
@@ -498,7 +538,9 @@ export function generateOpenApiSpec(): OpenApiSpec {
             errors: ["401", "403", "409", "413"],
           }),
         },
+        // @end
       },
+      // @starter example
       "/api/v1/content/pricing": {
         get: {
           tags: ["公开内容"],
@@ -514,6 +556,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           responses: ok("本地化定价页内容", "PricingBody"),
         },
       },
+      // @end
       "/api/v1/content/news/{slug}": {
         get: {
           tags: ["公开内容"],
@@ -534,6 +577,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           ],
           responses: ok("本地化新闻详情（含正文段落）", "NewsArticleBody", { errors: ["404"] }),
         },
+        // @starter news-write
         patch: {
           tags: ["公开内容"],
           summary: "更新新闻",
@@ -565,7 +609,10 @@ export function generateOpenApiSpec(): OpenApiSpec {
           ],
           responses: ok("删除新闻成功，data 为 null", "NullDataBody", { errors: ["401", "403", "404"] }),
         },
+        // @end
       },
+      // @end
+      // @starter example
       "/api/v1/projects": {
         get: {
           tags: ["项目"],
@@ -663,6 +710,8 @@ export function generateOpenApiSpec(): OpenApiSpec {
           responses: ok("保存文档成功", "DocumentBody", { errors: ["401", "404", "413"] }),
         },
       },
+      // @end
+      // @starter images
       "/api/v1/uploads": {
         post: {
           tags: ["上传"],
@@ -685,6 +734,8 @@ export function generateOpenApiSpec(): OpenApiSpec {
           }),
         },
       },
+      // @end
+      // @starter chunks
       "/api/v1/uploads/large/init": {
         post: {
           tags: ["上传"],
@@ -752,6 +803,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           }),
         },
       },
+      // @end
     },
   };
 }

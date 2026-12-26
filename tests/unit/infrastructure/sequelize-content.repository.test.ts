@@ -66,6 +66,7 @@ describe("sequelize content repository", () => {
     expect(page).toEqual({ articles: [], total: 7 });
   });
 
+  // @starter news-write
   it("maps a unique constraint violation to a null create instead of throwing", async () => {
     const uniqueError = Object.assign(new Error("duplicate"), { name: "SequelizeUniqueConstraintError" });
     const model = fakeModel({ create: vi.fn(() => Promise.reject(uniqueError)) });
@@ -87,4 +88,5 @@ describe("sequelize content repository", () => {
 
     await expect(createSequelizeContentRepository(model).deleteNews("missing")).resolves.toBe(false);
   });
+  // @end
 });

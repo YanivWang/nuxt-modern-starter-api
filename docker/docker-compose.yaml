@@ -10,18 +10,15 @@ name: nuxt-modern-starter-api-prod
 
 services:
   mysql:
-    container_name: nuxt-modern-starter-api-mysql
     volumes:
       - mysql_data:/var/lib/mysql
 
   redis:
-    container_name: nuxt-modern-starter-api-redis
     volumes:
       - redis_data:/data
 
   gateway:
     image: nginx:alpine
-    container_name: nuxt-modern-starter-api-gateway
     volumes:
       - ./nginx/gateway.docker.conf:/etc/nginx/nginx.conf:ro
     ports:
@@ -32,7 +29,6 @@ services:
     restart: unless-stopped
 
   api:
-    container_name: nuxt-modern-starter-api-app
     image: ${COMPOSE_PROJECT_NAME}-api
     depends_on:
       migrate:
@@ -50,7 +46,8 @@ services:
       AUTH_TOKEN_BLACKLIST_ENABLED: ${AUTH_TOKEN_BLACKLIST_ENABLED:-true}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.production}
       CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS in .env.production}
-      DB_PORT: ${DB_PORT:-3306}
+      DB_PORT: "3306"
+      REDIS_NAMESPACE: ${REDIS_NAMESPACE:-}
       DB_NAME: ${DB_NAME:?Set DB_NAME in .env.production}
       DB_USER: ${DB_USER:?Set DB_USER in .env.production}
       DB_PWD: ${DB_PWD:?Set DB_PWD in .env.production}
@@ -62,6 +59,7 @@ services:
       AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-60}
       STATIC_RATE_LIMIT_WINDOW_MS: ${STATIC_RATE_LIMIT_WINDOW_MS:-900000}
       STATIC_RATE_LIMIT_MAX: ${STATIC_RATE_LIMIT_MAX:-3000}
+      NEWS_PATHS: ${NEWS_PATHS:-/news,/en/news}
       NUXT_REVALIDATE_URL: ${NUXT_REVALIDATE_URL:-}
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
       LOGIN_MAX_FAILED_ATTEMPTS: ${LOGIN_MAX_FAILED_ATTEMPTS:-10}

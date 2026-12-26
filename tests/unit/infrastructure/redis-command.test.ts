@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { REDIS_PREFIX } from "../../../src/env.js";
 import { redisCommand, REDIS_COMMAND_TIMEOUT_MS, type RedisConnection } from "../../../src/redis.js";
 import { createRedisRateLimitStore } from "../../../src/infrastructure/rate-limit/redis-rate-limit.store.js";
 import type { Options } from "express-rate-limit";
@@ -31,7 +32,7 @@ describe("Redis request deadlines", () => {
       sendCommand: vi.fn((args: string[]) => Promise.resolve(args[0] === "SCRIPT" ? "sha" : [1, 200])),
     };
     const store = createRedisRateLimitStore({ client } as unknown as RedisConnection, "test")!;
-    expect(store.prefix).toBe("ratelimit:test:");
+    expect(store.prefix).toBe(REDIS_PREFIX + "ratelimit:test:");
     await store.init?.({ windowMs: 60000 } as Options);
     await expect(store.increment("key")).rejects.toThrow("unavailable");
     client.isReady = true;

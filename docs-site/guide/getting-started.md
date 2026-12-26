@@ -21,6 +21,20 @@ pnpm install
 
 项目使用 pnpm lockfile 固定依赖版本。`package.json` 中的 `packageManager` 明确要求 `pnpm@10.17.0`，CI 也使用同一主版本。
 
+## 生成独立后端
+
+在已安装依赖的仓库里执行 `pnpm create:starter ../accounts-api`。请指定仓库外尚不存在的目录，创建完成后进入新目录，按其 README 独立安装、配置和启动。
+
+生成器默认仅带账号、会话与基础资料。假设需要带管理员写入的新闻和图片上传，可以执行下面的命令。
+
+```bash
+pnpm create:starter ../publisher-api --features news-write,images --port-base 21000
+```
+
+`news` 提供匿名读取，`news-write` 还会带入 `roles`。`nuxt` 增加新闻变更通知。`images` 与 `chunks` 分别控制图片和分片上传。`profile` 增加职业与简介字段，`optional-auth` 提供匿名识别中间件。生成项目只连接为它新建的空库。
+
+下文介绍仓库根目录的完整示例，已有部署继续使用此入口和原迁移历史。
+
 ## 本机启动 API
 
 ```bash

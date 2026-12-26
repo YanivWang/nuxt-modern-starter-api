@@ -14,9 +14,11 @@
  * 进程在合并中途崩溃，留在磁盘上的就正是 status="merging" 且会话仍在的状态；
  * 任务放置超过 TTL，留下的就正是一个 createdAt 很旧的 meta。
  */
+// @starter chunks
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+// @end
 
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -24,14 +26,13 @@ import { logger } from "../../src/utils/logger.js";
 
 import {
   createTestRuntime,
-  promoteToAdmin,
-  resetRedisState,
+  promoteToAdmin, // @only news-write
   startTestServer,
   stopTestServer,
 } from "./support/test-runtime.js";
 import { generateOpenApiSpec } from "../../src/openapi.js";
 import { errorEnvelopeSchema } from "../../src/shared/http/api-envelope.js";
-import { LARGE_UPLOAD_CHUNKS_ROOT } from "../../src/infrastructure/storage/local-large-upload.adapter.js";
+import { LARGE_UPLOAD_CHUNKS_ROOT } from "../../src/infrastructure/storage/local-large-upload.adapter.js"; // @only chunks
 
 import type { AppRuntime } from "../../src/runtime.js";
 import type { Server } from "node:http";
@@ -48,13 +49,13 @@ const ENDPOINT_SPECIFIC = ["401", "403", "404", "409", "410"];
 const provoked = new Set<string>();
 
 const UNKNOWN_UUID = "00000000-0000-4000-8000-000000000000";
-const CHUNK_SIZE = 1024 * 1024;
+const CHUNK_SIZE = 1024 * 1024; // @only chunks
 
 function uniqueUsername() {
   return `errc_${Date.now()}_${Math.random().toString(16).slice(2)}`;
 }
 
-const md5 = (buffer: Buffer) => createHash("md5").update(buffer).digest("hex");
+const md5 = (buffer: Buffer) => createHash("md5").update(buffer).digest("hex"); // @only chunks
 
 function declaredStatuses(endpoint: string): string[] {
   const [method, routePath] = endpoint.split(" ") as [string, string];
@@ -96,6 +97,7 @@ async function registerAndLogin() {
   };
 }
 
+// @starter chunks
 function metaPath(fileMd5: string, uploadId: string) {
   return path.join(LARGE_UPLOAD_CHUNKS_ROOT, fileMd5, uploadId, "meta.json");
 }
@@ -129,20 +131,23 @@ const attachChunk = (req: request.Test, content: Buffer) =>
   req
     .set("X-Chunk-Md5", md5(content))
     .attach("chunk", content, { filename: "part-0.bin", contentType: "application/octet-stream" });
+// @end
 
 describe("API error contract", () => {
   beforeAll(async () => {
     runtime = createTestRuntime();
-    server = startTestServer(runtime);
-    await runtime.connect();
-    await resetRedisState(runtime);
+    server = await startTestServer(runtime);
   });
 
   afterAll(async () => {
-    const { Document, Project, Workspace, UserRefreshToken, UserProfile, User } = runtime.database.models;
+    if (!server) return;
+    const { Document, Project, Workspace } = runtime.database.models; // @only example
+    const { UserRefreshToken, UserProfile, User } = runtime.database.models;
+    // @starter example
     await Document.destroy({ where: {} }).catch(() => {});
     await Project.destroy({ where: {} }).catch(() => {});
     await Workspace.destroy({ where: {} }).catch(() => {});
+    // @end
     await UserRefreshToken.destroy({ where: {} }).catch(() => {});
     await UserProfile.destroy({ where: {} }).catch(() => {});
     await User.destroy({ where: {} }).catch(() => {});
@@ -218,6 +223,7 @@ describe("API error contract", () => {
     );
   });
 
+  // @starter news-write
   it("returns 403 when a logged-in account without the admin role writes public content", async () => {
     // 这三条改的是所有匿名访客都会看到的公开内容，不是调用者自己的资源。
     // 只校验「已登录」的话，任何人注册一个账号就能删掉全站新闻。
@@ -250,21 +256,31 @@ describe("API error contract", () => {
     // 403 不能只是拦住了响应：被拒绝的写入不能在内容仓库里留下任何痕迹
     await request(server).get(`/api/v1/content/news/${article.slug}`).expect(404);
   });
+  // @end
 
+  // @starter resources
   it("returns 404 for resources that do not exist or belong to someone else", async () => {
+    // @starter protected-resource
     const owner = await registerAndLogin();
     const auth = { Authorization: `Bearer ${owner.accessToken}` };
+    // @end
+    // @starter news-write
     // 内容写接口的授权排在业务查找之前，普通账号只会拿到 403；
     // 要证明它们真的会 404，调用者必须先是管理员。
     await promoteToAdmin(runtime, owner.username);
+    // @end
 
+    // @starter news
     expectDeclaredError(
       "GET /api/v1/content/news/{slug}",
       404,
       await request(server).get("/api/v1/content/news/no-such-article"),
     );
+    // @end
 
+    // @starter protected-resource
     for (const [endpoint, run] of [
+      // @starter news-write
       [
         "PATCH /api/v1/content/news/{slug}",
         () =>
@@ -274,6 +290,8 @@ describe("API error contract", () => {
         "DELETE /api/v1/content/news/{slug}",
         () => request(server).delete("/api/v1/content/news/no-such-article").set(auth),
       ],
+      // @end
+      // @starter example
       ["GET /api/v1/projects/{projectId}", () => request(server).get(`/api/v1/projects/${UNKNOWN_UUID}`).set(auth)],
       [
         "PATCH /api/v1/projects/{projectId}",
@@ -288,6 +306,8 @@ describe("API error contract", () => {
         "PATCH /api/v1/documents/{documentId}",
         () => request(server).patch(`/api/v1/documents/${UNKNOWN_UUID}`).set(auth).send({ content: "x" }),
       ],
+      // @end
+      // @starter chunks
       [
         "GET /api/v1/uploads/large/{uploadId}/status",
         () => request(server).get(`/api/v1/uploads/large/${UNKNOWN_UUID}/status`).set(auth),
@@ -304,11 +324,15 @@ describe("API error contract", () => {
             randomBytes(CHUNK_SIZE),
           ),
       ],
+      // @end
     ] as Array<[string, () => Promise<{ status: number; body: unknown }>]>) {
       expectDeclaredError(endpoint, 404, await run());
     }
+    // @end
   });
+  // @end
 
+  // @starter chunks
   it("returns 403 when an upload task belongs to another user", async () => {
     const owner = await registerAndLogin();
     const intruder = await registerAndLogin();
@@ -336,11 +360,12 @@ describe("API error contract", () => {
       await attachChunk(request(server).put(`/api/v1/uploads/large/${uploadId}/chunks/0`).set(intruderAuth), content),
     );
   });
+  // @end
 
-  it("returns 409 on duplicate resources and on an upload that is mid-merge", async () => {
+  it("returns 409 on conflicting requests", async () => {
     const user = await registerAndLogin();
-    const auth = { Authorization: `Bearer ${user.accessToken}` };
-    await promoteToAdmin(runtime, user.username);
+    const auth = { Authorization: `Bearer ${user.accessToken}` }; // @only protected-resource
+    await promoteToAdmin(runtime, user.username); // @only news-write
 
     expectDeclaredError(
       "POST /api/v1/register",
@@ -348,6 +373,7 @@ describe("API error contract", () => {
       await request(server).post("/api/v1/register").send({ username: user.username, password: "password123" }),
     );
 
+    // @starter news-write
     const slug = `error-contract-${Date.now()}`;
     const article = {
       slug,
@@ -363,7 +389,9 @@ describe("API error contract", () => {
       await request(server).post("/api/v1/content/news").set(auth).send(article),
     );
     await request(server).delete(`/api/v1/content/news/${slug}`).set(auth).expect(200);
+    // @end
 
+    // @starter chunks
     // 声明了两个分片却一个都没传：merge 校验分片就绪时冲突
     const incomplete = await initUpload(user.accessToken, 2);
     expectDeclaredError(
@@ -388,8 +416,10 @@ describe("API error contract", () => {
       409,
       await request(server).post(`/api/v1/uploads/large/${merging.uploadId}/merge`).set(auth).send({}),
     );
+    // @end
   });
 
+  // @starter chunks
   it("returns 410 once an upload task has outlived its TTL", async () => {
     const user = await registerAndLogin();
     const auth = { Authorization: `Bearer ${user.accessToken}` };
@@ -417,6 +447,7 @@ describe("API error contract", () => {
       await attachChunk(request(server).put(`/api/v1/uploads/large/${uploadId}/chunks/0`).set(auth), content),
     );
   });
+  // @end
 
   // 必须排在最后：它检查的是上面所有用例累计触发到的状态码
   it("provokes every endpoint-specific error status the contract declares", () => {

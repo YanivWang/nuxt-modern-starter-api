@@ -94,7 +94,7 @@ MySQL 是主业务数据库。Sequelize 负责：
 - `Projects`：项目元数据，关联工作区与用户。
 - `Documents`：编辑器文档内容，与项目一对一关联。
 
-公开内容模块（新闻/定价）当前**不落库**，数据来自 `src/modules/content/` 的内存常量；写操作成功后可通过 `NUXT_REVALIDATE_URL` 通知前端清缓存。
+完整示例的新闻存放在 MySQL 的 `NewsArticles` 表，定价文案来自静态配置。新项目选用 `news` 后会创建空表。只有选用 `nuxt` 并配置回调网址和共享凭据后，新闻写入才会触发远程通知。
 
 ### Umzug
 

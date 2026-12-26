@@ -1,5 +1,5 @@
 /**
- * 文件职责：构造全局、认证接口和静态资源三档限流中间件。
+ * 文件职责：构造各类接口的限流中间件。
  * 限流响应也走项目统一 { code, message, data } 格式，探针路径默认跳过。
  * 计数存储不可用时放行并记 error 日志，不把依赖抖动升级成全站 500 —— 见 storeFailureOptions。
  *
@@ -14,8 +14,10 @@ import {
   AUTH_RATE_LIMIT_WINDOW_MS,
   RATE_LIMIT_MAX,
   RATE_LIMIT_WINDOW_MS,
+  // @starter files
   STATIC_RATE_LIMIT_MAX,
   STATIC_RATE_LIMIT_WINDOW_MS,
+  // @end
 } from "../env.js";
 import { fail } from "../utils/response.js";
 
@@ -82,6 +84,7 @@ export function createAuthRateLimitMiddleware(store?: Store) {
   });
 }
 
+// @starter files
 /**
  * /uploads 静态资源限流。
  *
@@ -102,5 +105,6 @@ export function createStaticRateLimitMiddleware(store?: Store) {
     ...(store ? { store } : {}),
   });
 }
+// @end
 
 export type RateLimitMiddleware = ReturnType<typeof createGlobalRateLimitMiddleware>;

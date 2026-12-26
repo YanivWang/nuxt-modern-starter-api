@@ -3,18 +3,20 @@ import { createContentController } from "./content.controller.js";
 import { createContentRoutes } from "./content.routes.js";
 import { createContentService } from "./content.service.js";
 
-import type { AuthMiddleware } from "../../middlewares/auth.middleware.js";
 import type { ContentRepository } from "./ports/content-repository.port.js";
-import type { ContentRevalidator } from "./ports/content-revalidator.port.js";
-import type { RequestHandler } from "express";
-
+import type { ContentRevalidator } from "./ports/content-revalidator.port.js"; // @only news-write
+import type { NewsWriter } from "./content.routes.js"; // @only news-write
 export function createContentModule(
   repository: ContentRepository,
-  revalidator: ContentRevalidator,
-  auth: AuthMiddleware,
-  /** 写接口的授权守卫；由组合根注入，模块本身不关心角色是怎么查出来的。 */
-  requireAdmin: RequestHandler,
+  writer?: NewsWriter & { revalidator?: ContentRevalidator }, // @only news-write
 ) {
-  const service = createContentService(repository, revalidator);
-  return { routes: createContentRoutes(createContentController(service), auth, requireAdmin), service };
+  const service = createContentService(
+    repository,
+    writer?.revalidator, // @only news-write
+  );
+  const routes = createContentRoutes(
+    createContentController(service),
+    writer, // @only news-write
+  );
+  return { routes, service };
 }

@@ -7,7 +7,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    setupFiles: ["tests/setup-storage.ts"],
+    setupFiles: ["tests/setup-storage.ts"], // @only files
     include: ["tests/unit/**/*.test.ts"],
     coverage: {
       provider: "v8",
@@ -20,8 +20,8 @@ export default defineConfig({
         "src/utils/**/*.ts",
         "src/modules/**/*.service.ts",
         "src/modules/auth/authCookie.ts",
-        "src/infrastructure/storage/large-upload.internals.ts",
-        "src/infrastructure/revalidation/**/*.ts",
+        "src/infrastructure/storage/large-upload.internals.ts", // @only chunks
+        "src/infrastructure/revalidation/**/*.ts", // @only nuxt
       ],
       // logger.ts 是 winston transport 装配，在 import 期执行，对它做覆盖率要求只会催生无意义的测试。
       exclude: ["src/utils/logger.ts"],

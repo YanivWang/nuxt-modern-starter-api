@@ -1,10 +1,42 @@
 # Nuxt Modern Starter API
 
-独立 Express API 服务脚手架，保留普通 Web App 后端常用能力：auth、user、content（公开新闻/定价）、workspace、document、health、metrics、Swagger、MySQL、Redis、JWT access/refresh token、文件上传、分片上传和 Docker 部署。
+本仓库运行兼容现有调用方的完整示例。新项目从独立生成的账号服务开始，默认只带认证、当前用户、昵称和头像、健康探针、指标、日志、限流、MySQL、Redis、迁移、OpenAPI、Docker 和测试。基础版提供 6 条业务路径、7 个操作和 3 张业务表。
+
+## 创建后端
+
+在安装依赖的本仓库执行下列命令，目标目录须位于仓库外且尚不存在。创建过程不读取相邻工程。父目录须已存在。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm create:starter ../accounts-api
+pnpm create:starter ../publisher-api --features news-write,images,profile --port-base 21000
+```
+
+生成器输出独立的 TypeScript 项目、所选依赖的锁文件、空库基线、契约、测试和部署配置。进入新目录后按其中的 README 配置数据库、Redis 与密钥。业务选项在创建时确定。已上线服务的表结构变动应提交新迁移，禁止重新生成覆盖工作目录或替换历史迁移。
+
+| 创建选项          | 随项目交付的能力                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 不传 `--features` | 账号、会话、基础资料。没有角色列、新闻、上传和编辑器                                                             |
+| `profile`         | 简介、公司、职称、大学。家庭、住址、生日等字段仅在完整示例保留                                                   |
+| `optional-auth`   | 可匿名访问的认证中间件，供具体路由显式挂载                                                                       |
+| `roles`           | 本地角色、按请求查库的守卫和 `db:grant-admin`。单独选角色不会打开写接口                                          |
+| `news`            | 双语新闻列表与详情，初始表为空                                                                                   |
+| `news-write`      | 自动包含 `news`、`roles`，增加需管理员授权的三个写操作                                                           |
+| `nuxt`            | 包含 `news-write`，同时配置 `NUXT_REVALIDATE_URL` 与 `REVALIDATE_SECRET` 后才发送通知。`NEWS_PATHS` 指定列表路径 |
+| `images`          | 通用图片与头像上传、公开文件服务、独立静态限流                                                                   |
+| `chunks`          | 分片上传、校验、断点续传、合并、取消、公开文件服务与私有临时目录清理                                             |
+
+可用 `--name` 覆盖目录名作为项目名。默认按名称分配开发端口，冲突时用 `--port-base` 指定起点。网关、MySQL、Redis、调试与本机 API 依次使用五个连续端口。生成项目使用各自的测试库名，CI 使用独立的服务容器。部署多份同名实例时显式指定 `COMPOSE_PROJECT_NAME`、宿主机端口、独立数据库和 `REDIS_NAMESPACE`。
+
+### 维护完整示例
+
+`src/runtime.ts` 组装当前完整服务，工作台与文档共享事务边界和专用解析顺序。定价与四篇种子只保留在示例。旧的 `/api/v1` 保持现有资料字段与权限，若要对已有消费者删字段，先发布并验证新版本，再安排旧版本退役和数据处置。
+
+`starter/features.mjs` 登记文件归属与依赖，`// @only 模块名` 选择一行，`// @starter 模块名` 和 `// @end` 选择一段。维护共享装配点时同步更新模型、契约、测试和部署选项。生成产物不含装配标记。`.github/workflows/starters.yml` 对 11 种生成结果分别装依赖、运行 `pnpm check`、核对表和实际路由，基础版还故意破坏三处配置验证检查能拦截。
 
 业务接口只在 `/api/v1` 前缀下提供。无版本的 `/api` 别名已下线，破坏性变更只通过抬版本号（`/api/v2`）发布。
 
-## 快速开始
+## 完整示例快速开始
 
 本地 `pnpm dev` 只启动 Node API，不会自动启动 MySQL/Redis。首次运行前请先准备依赖服务：可以使用本机 MySQL/Redis，也可以先用 Docker Compose 启动开发依赖和容器内 API。
 
@@ -88,13 +120,13 @@ server.ts
 | `src/db/`                          | Sequelize 连接、模型注册、Umzug 迁移器和迁移文件                               |
 | `src/redis.ts`                     | Redis 连接用于 JWT 黑名单、共享限流和登录失败计数                              |
 | `src/runtime.ts`                   | 唯一组合根：创建 Adapter、组装模块并管理依赖生命周期                           |
-| `src/infrastructure/`              | Redis、内存内容、Nuxt revalidate、本地文件、限流存储、指标、清理任务等 Adapter |
+| `src/infrastructure/`              | Redis、新闻存储、Nuxt revalidate、本地文件、限流存储、指标、清理任务等 Adapter |
 | `src/shared/http/`                 | 全站共用的 HTTP 契约，如分页入参约定与 `{ code, message, data }` 响应信封      |
 | `src/shared/errors/`               | 与 HTTP 解耦的应用错误；状态码只在错误中间件映射                               |
 | `src/middlewares/`                 | 统一错误、认证、限流、请求 ID、日志、Zod 校验等横切能力                        |
 | `src/modules/auth/`                | 注册、登录、access/refresh token、Cookie/CSRF、登出黑名单                      |
 | `src/modules/user/`                | `/api/v1/me`、用户资料（头像仅存 `Users.avatar`）                              |
-| `src/modules/content/`             | 公开新闻/定价内容（内存数据源）；写操作可触发 Nuxt revalidate                  |
+| `src/modules/content/`             | MySQL 新闻和示例静态定价；写操作可触发 Nuxt revalidate                         |
 | `src/modules/upload/`              | 普通图片上传、头像上传、大文件分片上传和秒传索引                               |
 | `src/modules/workspace/`           | 默认个人空间、项目 CRUD（列表/创建/详情/更新/删除）                            |
 | `src/modules/document/`            | 编辑器文档读取与保存                                                           |
@@ -135,7 +167,7 @@ src/
 | ------------------------------------- | ---------------------------------------------------------------------- |
 | `scripts/generate-openapi.ts`         | 生成或校验 `docs/openapi.yaml`，CI 中通过 `openapi:check` 防止文档漂移 |
 | `scripts/validate-architecture.mjs`   | 强制模块不能依赖 infrastructure、HTTP middleware 或其他模块内部实现    |
-| `scripts/check-consumer-contract.mjs` | 校验同机前端仓库引入的 OpenAPI 副本是否已与本仓库同步                  |
+| `scripts/check-consumer-contract.mjs` | 仅校验显式指定的消费者契约副本                                         |
 | `scripts/reset-db.ts`                 | 开发/测试用数据库重建脚本，会 drop 当前库表后重新执行迁移              |
 | `scripts/test-env.ts`                 | 单独导入 `src/env.ts`，用于验证环境变量模板和启动期校验                |
 | `docker/`                             | 生产/开发镜像、Compose 组合和 Nginx 网关配置                           |
@@ -180,7 +212,7 @@ tests/
 - Service 不依赖 Express middleware；业务错误使用 `src/shared/errors/app-error.ts`。只有 `src/runtime.ts` 可以选择并组装 `src/infrastructure/` 的具体 Adapter。
 - 数据库模型仍由模块内的 `*.model.ts` 定义，通过 `src/db/models.ts` 统一注册；Service 由组合根注入 `AppDatabase`，不再导入全局模型命名导出。
 - 测试统一放在顶层 `tests/`，`tests/unit/` 承载不依赖外部服务的单元测试，`tests/integration/` 承载依赖 MySQL/Redis 的 API 集成测试；`src/` 只保留运行时代码。
-- 集成测试必须用 `startTestServer(runtime)` 起一个供整个文件复用的常驻 server，把它交给 supertest，并在 `runtime.disconnect()` 之前 `stopTestServer(server)`。**不要把 Express app 直接传给 supertest**：那样它会为每个请求新建 server 再关掉，CPU 紧张时请求会绕过 Express、拿到一个空 404，表现为随机的状态码错乱。`tests/unit/integration-harness.test.ts` 会强制这条约定。
+- 集成测试必须用 `await startTestServer(runtime)` 起一个供整个文件复用的常驻 server，把它交给 supertest，并在 `runtime.disconnect()` 之前 `stopTestServer(server)`。**不要把 Express app 直接传给 supertest**：那样它会为每个请求新建 server 再关掉，CPU 紧张时请求会绕过 Express、拿到一个空 404，表现为随机的状态码错乱。`tests/unit/integration-harness.test.ts` 会强制这条约定。
 - 企业级 SaaS 后续扩展如 `organization`、`member`、`audit`、`billing` 仍按 `src/modules/<domain>/` 落地；没有真实业务前不空建目录。
 - `dist/`、`logs/`、`uploads/`、`.data/`、`docs-site/.vitepress/dist/` 属于构建产物或运行时数据，只能由命令生成，不作为可维护源码提交。
 
@@ -247,10 +279,10 @@ components 分两层：以 `Body` 结尾的是完整的 `{ code, message, data }
 pnpm openapi:generate        # 重新生成 docs/openapi.yaml
 pnpm format                  # 生成物按 Prettier 规则归一化，否则 format:check 会失败
 pnpm openapi:check           # 校验 docs/openapi.yaml 是否与源码同步
-pnpm contract:check-consumer # 校验同机前端仓库引入的副本是否已同步（找不到前端仓库时跳过）
+pnpm contract:check-consumer # 通过 API_CONSUMER_ROOT 或 --consumer 指定副本所在工程
 ```
 
-改了契约就会让 `contract:check-consumer` 红，直到在前端仓库跑一次 `pnpm contract:sync`。这是有意的：谁改的契约，谁的门禁先红，而不是等前端某次 CI 才发现。
+未绑定时跳过副本比对，不自动探测相邻仓库。指定 `API_CONSUMER_ROOT` 或 `--consumer <目录>` 后，缺少 `contracts/openapi.yaml` 或字节不一致都会阻断检查。
 
 `pnpm run check` 已包含 `architecture:check`、`env:check` 与 `openapi:check`。新增或修改接口时，请同步更新 `src/openapi.ts`，再运行 `pnpm openapi:generate` 和 `pnpm format`。
 
@@ -300,7 +332,7 @@ pnpm db:grant-admin --list                # 列出当前所有 admin
 
 `pnpm test` 会在 `APP_ENV=test` 下运行单元测试、API 集成测试和环境变量校验。完整 API 集成测试依赖 MySQL 与 Redis，默认读取 `.env.test`。
 
-集成测试会清理数据，请使用专用 MySQL 测试库和专用的非零 Redis 逻辑库。CI 使用 `redis://127.0.0.1:6379/1`，本机地址需按实际密码和端口设置。测试拒绝清空 0 号库。上传测试使用独立临时目录，新闻刷新测试显式配置并模拟回调，不访问开发服务。
+集成测试会清理数据，请使用专用 MySQL 测试库和专用的非零 Redis 逻辑库。CI 使用 `redis://127.0.0.1:6379/1`，本机地址需按实际密码和端口设置。清理仅扫描并删除当前测试命名空间的键，拒绝 0 号库。上传测试使用独立临时目录，新闻刷新测试显式配置并模拟回调，不访问开发服务。
 
 只验证不依赖外部服务的逻辑时，可以运行：
 
@@ -312,7 +344,7 @@ pnpm test:unit
 
 - `tests/integration/auth.integration.test.ts`：注册/登录/refresh/logout、Bearer 与 Cookie、CSRF、黑名单。
 - `tests/integration/product-foundation.integration.test.ts`：项目/文档 CRUD、项目删除级联清理与跨用户读取/删除隔离。
-- `tests/integration/content.integration.test.ts`：公开新闻/定价本地化读取，以及登录后新闻创建/更新/删除与 revalidate 触发。
+- `tests/integration/content.integration.test.ts`：公开新闻/定价本地化读取，以及管理员登录后新闻创建/更新/删除与 revalidate 触发。
 - `tests/integration/response-contract.integration.test.ts`：用 OpenAPI 的同一份响应 schema 校验真实响应体，覆盖认证、当前用户、项目/文档、公开内容与上传全流程。
 - `tests/integration/error-contract.integration.test.ts`：逐条触发契约声明的每个端点特有错误码（401/403/404/409/410），校验响应体符合 `ErrorBody`，并反向断言「声明过的状态码都必须能被真的触发」。
 
@@ -338,19 +370,19 @@ pnpm test:unit
 - 同站点或同主域 Web App：可以使用服务端写入的 `httpOnly` cookie，降低 XSS 直接读取 token 的风险；前端需要读取 `csrf_token` cookie 并在非安全请求中放入 `X-CSRF-Token`。
 - 生产环境 cookie 默认 `AUTH_COOKIE_SECURE=true`，本地开发默认 `false`。服务端 CORS 已启用 `credentials: true`，跨站 cookie 场景还需要前端请求设置 `credentials: "include"`，并按真实域名补充 SameSite 和 HTTPS 策略。
 
-### 默认模块分层
+### 完整示例模块分层
 
 | 层级         | 模块                                                                            | 建议                                                           |
 | ------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | 核心必留     | health/ready、env 校验、统一错误、requestId、日志、Zod 校验、OpenAPI、migration | 普通 Web App API 的基础设施，不建议删除                        |
 | Web App 基础 | auth、access/refresh token、`/api/v1/me`、用户资料、工作台项目、编辑器文档      | 与 `nuxt-modern-starter` 前端默认联调的主路径                  |
-| 公开内容     | `/api/v1/content/news`、`/api/v1/content/pricing`、可选 Nuxt revalidate         | 营销站新闻/定价页；当前为内存数据源，可按业务换成 CMS/数据库   |
+| 公开内容     | `/api/v1/content/news`、`/api/v1/content/pricing`、可选 Nuxt revalidate         | 营销站新闻/定价页；新闻保存到 MySQL，定价由静态配置提供        |
 | 常用增强     | 普通图片上传、头像上传、Redis JWT 黑名单                                        | 需要用户资料图、登出立即失效时保留                             |
 | 可选增强     | 大文件分片上传、秒传、本地 `.data` 会话                                         | 适合网盘、素材、视频等场景；普通内容站或 SaaS 表单应用可以删除 |
 
 ### 用户与资料模型
 
-默认有七张核心业务表：`Users`、`UserProfiles`、`UserRefreshTokens`、`Workspaces`、`Projects`、`Documents`、`NewsArticles`。`NewsArticles` 承载公开新闻内容，不属于任何用户，与其余六张表没有外键关联。`Users` 与 `UserProfiles` 是一对一关系；每个用户有一个默认 personal Workspace；每个 Project 对应一个 Document；头像仅存 `Users.avatar`，`/api/v1/me` 与 `/api/v1/me/profile` 读取时均来自该字段。
+完整示例有七张业务表：`Users`、`UserProfiles`、`UserRefreshTokens`、`Workspaces`、`Projects`、`Documents`、`NewsArticles`。`NewsArticles` 承载公开新闻内容，不属于任何用户，与其余六张表没有外键关联。`Users` 与 `UserProfiles` 是一对一关系；每个用户有一个默认 personal Workspace；每个 Project 对应一个 Document；头像仅存 `Users.avatar`，`/api/v1/me` 与 `/api/v1/me/profile` 读取时均来自该字段。
 
 ### 大文件分片上传
 
@@ -405,11 +437,11 @@ pnpm docker:prod:down
 - **`/metrics` 不经 Nginx 网关暴露**，只在 Compose 网络内可达，应由集群内 Prometheus 直接抓取。如需对外暴露，请自行加认证或网络隔离。
 - 进程内置后台清理任务，按 `CLEANUP_INTERVAL_MS` 周期删除过期/已撤销的 refresh token 会话行与掉线遗留的上传临时分片。多实例部署时各实例都会执行，清理本身幂等，但如需严格单点执行应改为外部定时任务。
 
-## 裁剪指南
+## 部署边界
 
 Redis 现在同时服务于三件事：JWT 黑名单、分布式限流计数、登录失败锁定。因此它的启用条件是「是否配置了 `REDIS_URL`」，而不是某一个功能开关。
 
-移除 `REDIS_URL` 后应用仍可启动，但会同时失去这三项能力，并在启动日志中打印告警：
+只有显式关闭 `AUTH_TOKEN_BLACKLIST_ENABLED` 才允许省略 `REDIS_URL`。无 Redis 运行时有以下限制。
 
 - 已签发的 JWT 在自然过期前无法被主动失效；
 - 限流退化为单进程内存计数，多实例部署下实际阈值等于配置值乘以实例数；
@@ -419,12 +451,8 @@ Redis 现在同时服务于三件事：JWT 黑名单、分布式限流计数、�
 
 **单实例小流量场景可以接受无 Redis；面向生产的多实例部署不建议。**
 
-如果你要彻底删除 Redis 依赖，再移除 `src/redis.ts`、`src/infrastructure/auth/redis-token-blacklist.ts`、Docker Compose 中的 Redis service，以及相关环境变量，并在 `src/runtime.ts` 注入空实现。
+存量服务保持原 Compose 项目名和卷名，无需重建数据库。默认不加 Redis 前缀，以保留已签发令牌的撤销记录和现有限流计数。迁往独立命名空间前，需迁移仍有效的键或等令牌和限流窗口过期，避免旧的登出状态失效。容器请用 `docker compose ... exec <服务名>` 定位。
 
-如果业务不需要普通图片上传，可以移除 `src/modules/upload/upload.routes.ts` 中对应路由和图片 HTTP 文件；本地实现位于 `src/infrastructure/storage/local-file-storage.adapter.ts`。
-
-如果业务不需要大文件分片上传，可以移除模块内 controller/multer/schema/constants/port、对应路由，以及 `src/infrastructure/storage/local-large-upload.adapter.ts`。
-
-如果业务不需要公开新闻/定价内容，可以移除 `src/modules/content/`、`src/infrastructure/content/`、`src/infrastructure/revalidation/`、`src/runtime.ts` 中的模块组装和 `src/openapi.ts` 对应 paths。
+完整示例保留六个历史迁移，并用新迁移把 `Users.avatar` 扩到 500 字符。存在超过 255 字符的头像时拒绝缩列。新项目只接空库，迁移身份含应用名和表结构选项，发现不匹配的历史会中止。
 
 当前组合根注入 `localFileStorage` 和 `localLargeUploadStorage`，并用 `.data` 保存大文件上传会话，适合单实例部署。多实例场景应实现同一 Ports 的 OSS/S3/MinIO Adapter，并在 `src/runtime.ts` 一次性替换。

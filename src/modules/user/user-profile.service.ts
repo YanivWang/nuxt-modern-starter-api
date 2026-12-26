@@ -16,16 +16,16 @@ export type { UserProfilePlain } from "./user.contract.js";
 /** UserProfiles 上可被 PATCH 直接写入的字段（avatar 不在此列，它属于 Users）。 */
 const PROFILE_KEYS = [
   "nickname",
-  "gender",
-  "birthday",
-  "bio",
-  "address",
-  "company",
-  "jobTitle",
-  "isMarried",
-  "mom",
-  "father",
-  "university",
+  "gender", // @only example
+  "birthday", // @only example
+  "bio", // @only profile
+  "address", // @only example
+  "company", // @only profile
+  "jobTitle", // @only profile
+  "isMarried", // @only example
+  "mom", // @only example
+  "father", // @only example
+  "university", // @only profile
 ] as const;
 
 type ProfilePatch = Partial<Pick<PatchUserProfileBody, (typeof PROFILE_KEYS)[number]>>;
@@ -36,16 +36,16 @@ export function userProfileToPlain(row: UserProfile): UserProfilePlain {
     userId: row.userId,
     nickname: row.nickname ?? null,
     avatar: row.user?.avatar ?? null,
-    gender: row.gender ?? null,
-    birthday: row.birthday ?? null,
-    bio: row.bio ?? null,
-    address: row.address ?? null,
-    company: row.company ?? null,
-    jobTitle: row.jobTitle ?? null,
-    isMarried: row.isMarried ?? null,
-    mom: row.mom ?? null,
-    father: row.father ?? null,
-    university: row.university ?? null,
+    gender: row.gender ?? null, // @only example
+    birthday: row.birthday ?? null, // @only example
+    bio: row.bio ?? null, // @only profile
+    address: row.address ?? null, // @only example
+    company: row.company ?? null, // @only profile
+    jobTitle: row.jobTitle ?? null, // @only profile
+    isMarried: row.isMarried ?? null, // @only example
+    mom: row.mom ?? null, // @only example
+    father: row.father ?? null, // @only example
+    university: row.university ?? null, // @only profile
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

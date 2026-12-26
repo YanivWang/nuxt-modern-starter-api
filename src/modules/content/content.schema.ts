@@ -6,10 +6,12 @@ import { z } from "zod";
 // 入参 schema 直接复用 content.contract.ts 的实体定义：
 // 新闻写接口提交的就是双语原文本身，两边各写一份只会在改字段时漏改一边。
 import {
+  // @starter news-write
   localizedBodySchema,
   localizedTextSchema,
   newsArticleSchema,
   publishedAtSchema,
+  // @end
   slugValueSchema,
   supportedLocaleSchema as localeSchema,
 } from "./content.contract.js";
@@ -23,12 +25,14 @@ export const listNewsSchema = z.object({
   }),
 });
 
+// @starter example
 export const getPricingSchema = z.object({
   query: z.object({
     locale: localeSchema.optional(),
   }),
 });
 
+// @end
 export const newsSlugSchema = z.object({
   params: z.object({
     slug: slugValueSchema,
@@ -38,6 +42,7 @@ export const newsSlugSchema = z.object({
   }),
 });
 
+// @starter news-write
 export const createNewsSchema = z.object({
   body: newsArticleSchema,
 });
@@ -65,8 +70,11 @@ export const patchNewsSchema = z.object({
   body: patchNewsBodySchema,
 });
 
+// @end
 export type ValidatedListNewsSchema = z.infer<typeof listNewsSchema>;
-export type ValidatedGetPricingSchema = z.infer<typeof getPricingSchema>;
+export type ValidatedGetPricingSchema = z.infer<typeof getPricingSchema>; // @only example
 export type ValidatedNewsSlugSchema = z.infer<typeof newsSlugSchema>;
+// @starter news-write
 export type ValidatedCreateNewsSchema = z.infer<typeof createNewsSchema>;
 export type ValidatedPatchNewsSchema = z.infer<typeof patchNewsSchema>;
+// @end

@@ -19,16 +19,16 @@ export class UserProfile extends Model<InferAttributes<UserProfile>, InferCreati
   declare id: CreationOptional<number>;
   declare userId: ForeignKey<number>;
   declare nickname: CreationOptional<string | null>;
-  declare gender: CreationOptional<string | null>;
-  declare birthday: CreationOptional<string | null>;
-  declare bio: CreationOptional<string | null>;
-  declare address: CreationOptional<string | null>;
-  declare company: CreationOptional<string | null>;
-  declare jobTitle: CreationOptional<string | null>;
-  declare isMarried: CreationOptional<boolean | null>;
-  declare mom: CreationOptional<string | null>;
-  declare father: CreationOptional<string | null>;
-  declare university: CreationOptional<string | null>;
+  declare gender: CreationOptional<string | null>; // @only example
+  declare birthday: CreationOptional<string | null>; // @only example
+  declare bio: CreationOptional<string | null>; // @only profile
+  declare address: CreationOptional<string | null>; // @only example
+  declare company: CreationOptional<string | null>; // @only profile
+  declare jobTitle: CreationOptional<string | null>; // @only profile
+  declare isMarried: CreationOptional<boolean | null>; // @only example
+  declare mom: CreationOptional<string | null>; // @only example
+  declare father: CreationOptional<string | null>; // @only example
+  declare university: CreationOptional<string | null>; // @only profile
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
 
@@ -53,6 +53,7 @@ export function defineUserProfileModel(sequelize: Sequelize, UserModel: typeof U
         type: DataTypes.STRING(100),
         allowNull: true,
       },
+      // @starter example
       gender: {
         type: DataTypes.STRING(20),
         allowNull: true,
@@ -62,14 +63,20 @@ export function defineUserProfileModel(sequelize: Sequelize, UserModel: typeof U
         type: DataTypes.DATEONLY,
         allowNull: true,
       },
+      // @end
+      // @starter profile
       bio: {
         type: DataTypes.TEXT,
         allowNull: true,
       },
+      // @end
+      // @starter example
       address: {
         type: DataTypes.STRING(255),
         allowNull: true,
       },
+      // @end
+      // @starter profile
       company: {
         type: DataTypes.STRING(255),
         allowNull: true,
@@ -78,6 +85,8 @@ export function defineUserProfileModel(sequelize: Sequelize, UserModel: typeof U
         type: DataTypes.STRING(255),
         allowNull: true,
       },
+      // @end
+      // @starter example
       isMarried: {
         type: DataTypes.BOOLEAN,
         allowNull: true,
@@ -90,10 +99,13 @@ export function defineUserProfileModel(sequelize: Sequelize, UserModel: typeof U
         type: DataTypes.STRING(255),
         allowNull: true,
       },
+      // @end
+      // @starter profile
       university: {
         type: DataTypes.STRING(255),
         allowNull: true,
       },
+      // @end
       createdAt: DataTypes.DATE,
       updatedAt: DataTypes.DATE,
     },

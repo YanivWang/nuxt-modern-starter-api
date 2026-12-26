@@ -143,11 +143,22 @@ export const DB_PWD = (() => {
 })();
 export const DB_NAME = requireEnv("DB_NAME");
 export const APP_ENV = appEnv;
+
+// 测试键与应用键永远分区。限制为单段标识，防止 SCAN 通配符或前缀嵌套越界。
+const namespace = trimUnset(process.env.REDIS_NAMESPACE);
+if (namespace && !/^[a-zA-Z0-9_-]+$/.test(namespace)) throw new Error("非法 REDIS_NAMESPACE");
+export const REDIS_PREFIX =
+  APP_ENV === "test"
+    ? `test:${namespace ?? "local"}:${Buffer.from(DB_NAME).toString("hex")}:`
+    : namespace
+      ? `app:${namespace}:${APP_ENV}:`
+      : "";
 export const TRUST_PROXY = trimUnset(process.env.TRUST_PROXY);
 export const RATE_LIMIT_WINDOW_MS = optionalPositiveInt("RATE_LIMIT_WINDOW_MS", 15 * 60 * 1000);
 export const RATE_LIMIT_MAX = optionalPositiveInt("RATE_LIMIT_MAX", appEnv === "production" ? 1000 : 10000);
 export const AUTH_RATE_LIMIT_WINDOW_MS = optionalPositiveInt("AUTH_RATE_LIMIT_WINDOW_MS", 60 * 1000);
 export const AUTH_RATE_LIMIT_MAX = optionalPositiveInt("AUTH_RATE_LIMIT_MAX", 60);
+// @starter files
 /**
  * /uploads 静态资源的独立限流预算。
  *
@@ -161,6 +172,7 @@ export const STATIC_RATE_LIMIT_MAX = optionalPositiveInt(
   "STATIC_RATE_LIMIT_MAX",
   appEnv === "production" ? 3000 : 30000,
 );
+// @end
 export const ACCESS_TOKEN_TTL_SECONDS = optionalPositiveInt("ACCESS_TOKEN_TTL_SECONDS", 15 * 60);
 export const REFRESH_TOKEN_TTL_SECONDS = optionalPositiveInt("REFRESH_TOKEN_TTL_SECONDS", 30 * 24 * 60 * 60);
 export const AUTH_COOKIE_SECURE = optionalBoolean("AUTH_COOKIE_SECURE", appEnv === "production");
@@ -179,12 +191,19 @@ export const LOGIN_LOCKOUT_SECONDS = optionalPositiveInt("LOGIN_LOCKOUT_SECONDS"
 export const REFRESH_TOKEN_RETENTION_DAYS = optionalPositiveInt("REFRESH_TOKEN_RETENTION_DAYS", 7);
 /** 后台清理任务的执行间隔。 */
 export const CLEANUP_INTERVAL_MS = optionalPositiveInt("CLEANUP_INTERVAL_MS", 6 * 60 * 60 * 1000);
+// @starter chunks
 /** 大文件上传临时分片的最大留存小时数，超过即视为废弃任务。 */
 export const UPLOAD_TEMP_RETENTION_HOURS = optionalPositiveInt("UPLOAD_TEMP_RETENTION_HOURS", 24);
 
+// @end
 export const REQUEST_BODY_LIMIT = trimUnset(process.env.REQUEST_BODY_LIMIT) ?? "1mb";
-export const NUXT_REVALIDATE_URL = trimUnset(process.env.NUXT_REVALIDATE_URL);
-export const REVALIDATE_SECRET = trimUnset(process.env.REVALIDATE_SECRET);
+// @starter nuxt
+export const NEWS_PATHS = trimUnset(process.env.NEWS_PATHS)
+  ?.split(",")
+  .map((path) => path.trim().replace(/\/+$/, ""));
+// @end
+export const NUXT_REVALIDATE_URL = trimUnset(process.env.NUXT_REVALIDATE_URL); // @only nuxt
+export const REVALIDATE_SECRET = trimUnset(process.env.REVALIDATE_SECRET); // @only nuxt
 
 export const CORS_ORIGINS = (() => {
   const raw = trimUnset(process.env.CORS_ORIGINS);

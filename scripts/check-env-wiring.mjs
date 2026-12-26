@@ -5,10 +5,6 @@
  * 生产 Compose 不用 env_file 整份注入（.env.production 里还有 MYSQL_ROOT_PASSWORD 这类
  * 只属于数据库容器的秘密），而是在 api 的 environment 块里逐个显式映射。
  * 于是同一份配置面被手工维护了两遍，漏一个不会有任何报错 ——
- * 表现是「运维照文档改了 RATE_LIMIT_MAX，重启后毫无效果」，或者更糟：
- * NUXT_REVALIDATE_URL/REVALIDATE_SECRET 传不进去，on-demand revalidation 在生产里
- * 一直静默不工作，而代码里那条路径恰好是「没配就跳过」。
- *
  * 这个脚本把「两份清单必须一致」变成一条门禁断言。
  *
  * 用法：node scripts/check-env-wiring.mjs

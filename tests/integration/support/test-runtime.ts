@@ -1,19 +1,29 @@
 /**
  * 文件职责：创建带测试库名称硬保护的集成测试 Runtime，提供常驻 HTTP server 与 Redis 状态清理。
  */
-import { APP_ENV, DB_NAME, REDIS_URL } from "../../../src/env.js";
-import { createNuxtContentRevalidator } from "../../../src/infrastructure/revalidation/nuxt-content-revalidator.js";
+import { once } from "node:events";
+import { Router } from "express";
+import { APP_ENV, DB_NAME, REDIS_URL, REDIS_PREFIX } from "../../../src/env.js";
+import { createNuxtContentRevalidator } from "../../../src/infrastructure/revalidation/nuxt-content-revalidator.js"; // @only nuxt
 import { createRuntime } from "../../../src/runtime.js";
 
 import type { AppRuntime } from "../../../src/runtime.js";
 import type { Server } from "node:http";
 
-// 测试默认不访问本机 Nuxt；回调用例显式配置测试地址并拦截 fetch。
-export function createTestRuntime(revalidation: { url?: string; secret?: string } = {}) {
+// 测试默认不访问本机 Nuxt；回调用例显式配置测试地址并拦截 fetch。 // @only nuxt
+export function createTestRuntime(
+  revalidation: { url?: string; secret?: string } = {}, // @only nuxt
+) {
   if (APP_ENV !== "test" || !/(^|[_-])test($|[_-])/i.test(DB_NAME)) {
     throw new Error(`拒绝运行集成测试：APP_ENV 必须为 test，且 DB_NAME 必须明确包含 test（当前 ${DB_NAME}）`);
   }
-  return createRuntime({ revalidator: createNuxtContentRevalidator(revalidation) });
+  const probe = Router().get("/test-public", (_req, res) => {
+    res.sendStatus(200);
+  });
+  return createRuntime({
+    extraRoutes: [probe],
+    revalidator: createNuxtContentRevalidator(revalidation), // @only nuxt
+  });
 }
 
 /** 从 redis:// URL 解析逻辑库索引；未指定时 Redis 默认使用 0 号库。 */
@@ -22,15 +32,7 @@ function redisDatabaseIndex(url: string): number {
   return path === "" ? 0 : Number(path);
 }
 
-/**
- * 清空测试用 Redis 逻辑库。
- *
- * 限流计数、登录失败计数与 JWT 黑名单都存在 Redis 里且带 TTL，不会随用例结束消失。
- * 不清理的话，连续跑两次集成测试就会因为 429 大面积变红——CI 上重跑一次即假红。
- *
- * 硬保护：只允许清非 0 号库。0 号库是开发环境默认使用的库，
- * 一旦 .env.test 的 REDIS_URL 被改回不带索引的形式，这里必须直接报错而不是把开发数据清掉。
- */
+/** 即使两个项目共享测试逻辑库，也只清理本应用和测试数据库的键。 */
 export async function resetRedisState(runtime: AppRuntime) {
   if (!REDIS_URL) return;
 
@@ -43,7 +45,11 @@ export async function resetRedisState(runtime: AppRuntime) {
   }
 
   await runtime.redis.connect();
-  await runtime.redis.client?.flushDb();
+  const client = runtime.redis.client;
+  if (!client || APP_ENV !== "test" || !REDIS_PREFIX.startsWith("test:")) throw new Error("拒绝清理非测试键");
+  for await (const keys of client.scanIterator({ MATCH: REDIS_PREFIX + "*", COUNT: 200 })) {
+    if (keys.length) await client.unlink(keys);
+  }
 }
 
 /**
@@ -59,10 +65,21 @@ export async function resetRedisState(runtime: AppRuntime) {
  * 期望 200 得到 404、期望 409 得到 404、期望 200 得到 400。看着像业务逻辑错乱，
  * 其实是那次请求压根没经过业务逻辑。
  */
-export function startTestServer(runtime: AppRuntime): Server {
-  return runtime.app.listen(0);
+export async function startTestServer(runtime: AppRuntime): Promise<Server> {
+  // 只有迁移历史和测试命名空间都通过检查，才能交给用例。初始化失败时 afterAll 不得清表。
+  try {
+    await runtime.connect();
+    await resetRedisState(runtime);
+    const server = runtime.app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    return server;
+  } catch (error) {
+    await runtime.disconnect();
+    throw error;
+  }
 }
 
+// @starter roles
 /**
  * 把账号提升为 admin。
  *
@@ -75,6 +92,7 @@ export async function promoteToAdmin(runtime: AppRuntime, username: string): Pro
   if (affected !== 1) throw new Error(`提升 admin 失败：找不到用户 ${username}`);
 }
 
+// @end
 /** 关闭常驻 server；必须在断开数据库/Redis 之前调用，避免在途请求打到已关闭的连接池。 */
 export function stopTestServer(server: Server): Promise<void> {
   return new Promise((resolve) => {

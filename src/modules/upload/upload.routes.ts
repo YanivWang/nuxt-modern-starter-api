@@ -5,9 +5,10 @@
 import express from "express";
 
 import { asyncHandler } from "../../middlewares/asyncHandler.js";
-import { validate } from "../../middlewares/validate.middleware.js";
-import { createImageUploadMiddlewares } from "./image-upload.config.js";
-import { createImageUploadController } from "./image-upload.controller.js";
+import { validate } from "../../middlewares/validate.middleware.js"; // @only chunks
+import { createImageUploadMiddlewares } from "./image-upload.config.js"; // @only images
+import { createImageUploadController } from "./image-upload.controller.js"; // @only images
+// @starter chunks
 import { createLargeUploadChunkMiddleware } from "./large-upload.multer.js";
 import { createLargeUploadController } from "./large-upload.controller.js";
 import {
@@ -16,19 +17,28 @@ import {
   largeUploadInitSchema,
 } from "./large-upload.schema.js";
 
+// @end
 import type { AuthMiddleware } from "../../middlewares/auth.middleware.js";
-import type { FileStorage } from "./ports/file-storage.port.js";
-import type { LargeUploadStorage } from "./ports/large-upload-storage.port.js";
+import type { FileStorage } from "./ports/file-storage.port.js"; // @only images
+import type { LargeUploadStorage } from "./ports/large-upload-storage.port.js"; // @only chunks
 
-export function createUploadRoutes(auth: AuthMiddleware, files: FileStorage, largeFiles: LargeUploadStorage) {
+// @starter images
+export function createImageRoutes(auth: AuthMiddleware, files: FileStorage) {
   const router = express.Router();
   const imageMiddleware = createImageUploadMiddlewares(files);
   const uploadImages = createImageUploadController(files);
+  router.post("/uploads", auth, imageMiddleware.common, asyncHandler(uploadImages, "上传失败"));
+  router.post("/uploads/profiles", auth, imageMiddleware.profile, asyncHandler(uploadImages, "上传失败"));
+  return router;
+}
+
+// @end
+// @starter chunks
+export function createChunkRoutes(auth: AuthMiddleware, largeFiles: LargeUploadStorage) {
+  const router = express.Router();
   const large = createLargeUploadController(largeFiles);
   const chunkMiddleware = createLargeUploadChunkMiddleware(largeFiles);
 
-  router.post("/uploads", auth, imageMiddleware.common, asyncHandler(uploadImages, "上传失败"));
-  router.post("/uploads/profiles", auth, imageMiddleware.profile, asyncHandler(uploadImages, "上传失败"));
   router.post(
     "/uploads/large/init",
     auth,
@@ -62,3 +72,4 @@ export function createUploadRoutes(auth: AuthMiddleware, files: FileStorage, lar
   );
   return router;
 }
+// @end

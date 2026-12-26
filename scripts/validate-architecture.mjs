@@ -37,6 +37,9 @@ for (const file of walk(srcRoot)) {
     const specifier = match[1];
     if (!specifier.startsWith(".")) continue;
     const target = path.resolve(path.dirname(file), specifier.replace(/\.js$/, ".ts"));
+    if (!fs.existsSync(target)) {
+      violations.push(`${path.relative(root, file)}: missing import ${specifier}`);
+    }
     const toModule = moduleName(target);
     const typeOnly = isTypeOnlyImport(source, match.index);
 

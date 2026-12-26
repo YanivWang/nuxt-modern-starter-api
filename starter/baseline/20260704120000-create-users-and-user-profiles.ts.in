@@ -1,0 +1,98 @@
+/**
+ * 文件职责：创建 Users 与 UserProfiles 表。
+ */
+import { DataTypes } from "sequelize";
+
+import type { QueryInterface } from "sequelize";
+import type { MigrationFn } from "umzug";
+
+export const up: MigrationFn<QueryInterface> = async ({ context }) => {
+  await context.createTable("Users", {
+    id: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      autoIncrement: true,
+      primaryKey: true,
+    },
+    username: {
+      type: DataTypes.STRING,
+      allowNull: false,
+      unique: true,
+      comment: "用户名, 唯一登录标识",
+    },
+    password: {
+      type: DataTypes.STRING,
+      allowNull: false,
+      comment: "密码",
+    },
+    avatar: { type: DataTypes.STRING(500), allowNull: true, comment: "头像 URL" },
+    createdAt: {
+      type: DataTypes.DATE,
+      allowNull: false,
+    },
+    updatedAt: {
+      type: DataTypes.DATE,
+      allowNull: false,
+    },
+  });
+
+  await context.createTable("UserProfiles", {
+    id: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      autoIncrement: true,
+      primaryKey: true,
+    },
+    userId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      comment: "Users.id，一对一",
+      references: {
+        model: "Users",
+        key: "id",
+      },
+      onDelete: "CASCADE",
+      onUpdate: "CASCADE",
+    },
+    nickname: {
+      type: DataTypes.STRING(100),
+      allowNull: true,
+    },
+// @starter profile
+    bio: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    company: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    jobTitle: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    university: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+// @end
+    createdAt: {
+      type: DataTypes.DATE,
+      allowNull: false,
+    },
+    updatedAt: {
+      type: DataTypes.DATE,
+      allowNull: false,
+    },
+  });
+
+  await context.addIndex("UserProfiles", ["userId"], {
+    unique: true,
+    name: "user_profiles_user_id_unique",
+  });
+};
+
+export const down: MigrationFn<QueryInterface> = async ({ context }) => {
+  await context.dropTable("UserProfiles");
+  await context.dropTable("Users");
+};

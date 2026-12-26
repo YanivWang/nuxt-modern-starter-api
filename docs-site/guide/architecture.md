@@ -2,6 +2,10 @@
 
 项目采用模块化单体，并用显式依赖组装保证业务模块、HTTP 层和基础设施实现之间的单向依赖。
 
+## 装配入口
+
+仓库根目录运行兼容现有调用方的完整示例。创建新项目时，`starter/create.mjs` 按 `starter/features.mjs` 的依赖关系选择源码、迁移、依赖和测试，在输出目录生成独立契约。下文的装配图描述完整示例。创建参数见[快速上手](./getting-started)。
+
 ## 依赖方向
 
 ```text
@@ -14,7 +18,7 @@ server.ts
           -> contract / port / database dependency
 
 app.ts
-  <- 已组装的 Router、Health Router、FileStorage
+  <- 已组装的 Router、探针、解析前路由、可选静态目录与错误处理器
 ```
 
 规则：
@@ -103,7 +107,7 @@ modules/<domain>/
 | Port                 | 当前 Adapter            | 替换场景                 |
 | -------------------- | ----------------------- | ------------------------ |
 | `TokenBlacklist`     | Redis                   | 关闭黑名单或更换共享存储 |
-| `ContentRepository`  | MySQL + 静态定价常量    | CMS、外部内容服务        |
+| `ContentRepository`  | MySQL 新闻表            | CMS、外部内容服务        |
 | `ContentRevalidator` | Nuxt HTTP revalidate    | 其他前端或消息队列       |
 | `FileStorage`        | 本地磁盘                | OSS、S3、MinIO           |
 | `LargeUploadStorage` | 本地分片和 `.data` 会话 | 对象存储 multipart       |
@@ -154,7 +158,7 @@ tests/integration/   通过 createTestRuntime 使用真实 HTTP、MySQL、Redis
 
 ## 适用范围
 
-当前架构适合单体 Web API、中小型 SaaS、个人 Workspace、内容接口和单实例本地上传。多实例部署前需要把内存内容、本地文件和分片会话替换为共享 Adapter；复杂团队协作出现后再扩充领域模型，不通过微服务或通用 BaseRepository 提前制造复杂度。
+当前架构适合单体 Web API、中小型 SaaS、个人 Workspace、内容接口和单实例本地上传。多实例部署前需要把本地文件和分片会话替换为共享 Adapter；复杂团队协作出现后再扩充领域模型，不通过微服务或通用 BaseRepository 提前制造复杂度。
 
 ## 架构边界由脚本强制
 
@@ -177,7 +181,7 @@ tests/integration/   通过 createTestRuntime 使用真实 HTTP、MySQL、Redis
 | `TokenBlacklist`      | `redis-token-blacklist`         | 登出后使 access token 立即失效   |
 | `LoginAttemptTracker` | `redis-login-attempt-tracker`   | 账号级登录失败锁定               |
 | 限流计数存储          | `redis-rate-limit.store`        | 多实例共享限流阈值               |
-| `ContentRepository`   | `sequelize-content.repository`  | 公开新闻/定价数据源              |
+| `ContentRepository`   | `sequelize-content.repository`  | 新闻查询与持久化                 |
 | `ContentRevalidator`  | `nuxt-content-revalidator`      | 内容变更后刷新前端缓存           |
 | `FileStorage`         | `local-file-storage`            | 图片上传落盘与公开 URL           |
 | `LargeUploadStorage`  | `local-large-upload`            | 分片上传、合并、秒传、清理       |

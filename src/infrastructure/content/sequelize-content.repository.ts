@@ -1,17 +1,10 @@
-/**
- * 文件职责：用 Sequelize 实现内容模块的 ContentRepository Port。
- *
- * 新闻走 NewsArticles 表；定价仍来自静态常量 —— 它没有写接口，
- * 是随构建发布的站点配置而不是运营数据，建表只会多一份要同步的副本。
- * Port 是异步的，这里用已解析的 Promise 兑现签名。
- */
+/** 使用 Sequelize 读写新闻。 */
 import { readPageSnapshot } from "../../db/page-snapshot.js";
-import { pricingPageContent } from "../../modules/content/pricing.data.js";
 
 import type { NewsArticle } from "../../modules/content/content.contract.js";
 import type { NewsArticleModel } from "../../modules/content/news-article.model.js";
 import type { ContentRepository } from "../../modules/content/ports/content-repository.port.js";
-import type { UniqueConstraintError } from "sequelize";
+import type { UniqueConstraintError } from "sequelize"; // @only news-write
 
 type NewsArticleStatic = typeof NewsArticleModel;
 
@@ -32,10 +25,12 @@ function toArticle(row: NewsArticleModel): NewsArticle {
   };
 }
 
+// @starter news-write
 function isUniqueConstraintError(error: unknown): error is UniqueConstraintError {
   return error instanceof Error && error.name === "SequelizeUniqueConstraintError";
 }
 
+// @end
 export function createSequelizeContentRepository(NewsArticle: NewsArticleStatic): ContentRepository {
   return {
     async listNews({ limit, offset }) {
@@ -55,6 +50,7 @@ export function createSequelizeContentRepository(NewsArticle: NewsArticleStatic)
       return row ? toArticle(row) : null;
     },
 
+    // @starter news-write
     async createNews(article) {
       try {
         const row = await NewsArticle.create(article);
@@ -78,6 +74,6 @@ export function createSequelizeContentRepository(NewsArticle: NewsArticleStatic)
       return removed > 0;
     },
 
-    getPricing: () => Promise.resolve(pricingPageContent),
+    // @end
   };
 }

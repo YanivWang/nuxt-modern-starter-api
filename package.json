@@ -6,6 +6,7 @@
   "main": "dist/server.js",
   "packageManager": "pnpm@10.17.0",
   "scripts": {
+    "create:starter": "node starter/create.mjs",
     "start": "cross-env NODE_ENV=production node dist/server.js",
     "dev": "cross-env NODE_ENV=development nodemon --exec tsx src/server.ts",
     "dev:debug": "cross-env NODE_ENV=development nodemon --inspect=0.0.0.0:9229 --exec tsx src/server.ts",

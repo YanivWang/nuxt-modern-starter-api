@@ -5,12 +5,13 @@
  */
 import { RedisStore } from "rate-limit-redis";
 
+import { REDIS_PREFIX } from "../../env.js";
 import { redisCommand, type RedisConnection } from "../../redis.js";
 import { logger } from "../../utils/logger.js";
 
 import type { Options, Store } from "express-rate-limit";
 
-const KEY_PREFIX = "ratelimit:";
+const KEY_PREFIX = REDIS_PREFIX + "ratelimit:";
 
 export function createRedisRateLimitStore(connection: RedisConnection, scope: string): Store | undefined {
   const { client } = connection;

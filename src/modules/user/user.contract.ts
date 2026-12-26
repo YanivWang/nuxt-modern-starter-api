@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { apiEnvelope } from "../../shared/http/api-envelope.js";
 
+// @starter roles
 /**
  * 账号角色。
  *
@@ -21,6 +22,7 @@ export type UserRole = (typeof USER_ROLES)[number];
 /** 库里存的是自由文本，人工改库可能落在集合之外；出库时按最小权限归一化。 */
 export const toUserRole = (value: string): UserRole => (value === "admin" ? "admin" : "user");
 
+// @end
 /** 对外展示的用户基础资料：一定不含 password。 */
 export const publicUserSchema = z.object({
   id: z.number().int(),
@@ -41,16 +43,16 @@ export const userProfileSchema = z.object({
   userId: z.number().int(),
   nickname: z.string().nullable(),
   avatar: z.string().nullable(),
-  gender: z.string().nullable(),
-  birthday: z.string().nullable(),
-  bio: z.string().nullable(),
-  address: z.string().nullable(),
-  company: z.string().nullable(),
-  jobTitle: z.string().nullable(),
-  isMarried: z.boolean().nullable(),
-  mom: z.string().nullable(),
-  father: z.string().nullable(),
-  university: z.string().nullable(),
+  gender: z.string().nullable(), // @only example
+  birthday: z.string().nullable(), // @only example
+  bio: z.string().nullable(), // @only profile
+  address: z.string().nullable(), // @only example
+  company: z.string().nullable(), // @only profile
+  jobTitle: z.string().nullable(), // @only profile
+  isMarried: z.boolean().nullable(), // @only example
+  mom: z.string().nullable(), // @only example
+  father: z.string().nullable(), // @only example
+  university: z.string().nullable(), // @only profile
   createdAt: z.string(),
   updatedAt: z.string(),
 });

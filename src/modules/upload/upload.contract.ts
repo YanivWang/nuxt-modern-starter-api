@@ -9,11 +9,14 @@ import { z } from "zod";
 
 import { apiEnvelope } from "../../shared/http/api-envelope.js";
 
+// @starter images
 /** 上传接口返回的都是 /uploads/... 站内相对路径，由前端按 apiBase 拼成绝对 URL。 */
 export const imageUploadResultSchema = z.object({
   urls: z.array(z.string()),
 });
+// @end
 
+// @starter chunks
 /**
  * instant=true 表示全局 MD5 索引命中、服务端直接秒传：
  * 此时没有 uploadId，客户端必须走 publicUrl 收尾，不能继续发分片。
@@ -65,10 +68,13 @@ export const chunkAcceptedSchema = z.object({
 
 /** 取消任务返回空对象而非 null，历史如此；改成 null 属于破坏性变更。 */
 export const emptyDataSchema = z.object({});
+// @end
 
-export const imageUploadEnvelopeSchema = apiEnvelope(imageUploadResultSchema);
+export const imageUploadEnvelopeSchema = apiEnvelope(imageUploadResultSchema); // @only images
+// @starter chunks
 export const largeUploadInitEnvelopeSchema = apiEnvelope(largeUploadInitResultSchema);
 export const largeUploadStatusEnvelopeSchema = apiEnvelope(largeUploadStatusSchema);
 export const largeUploadMergeEnvelopeSchema = apiEnvelope(largeUploadMergeResultSchema);
 export const chunkAcceptedEnvelopeSchema = apiEnvelope(chunkAcceptedSchema);
 export const emptyDataEnvelopeSchema = apiEnvelope(emptyDataSchema);
+// @end

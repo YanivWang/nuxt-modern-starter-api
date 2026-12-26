@@ -1,8 +1,8 @@
 /**
  * 文件职责：统一错误类型与 Express 错误处理中间件。
- * 把业务错误、Multer 错误、唯一键冲突和未知异常统一转换为 { code, message, data } 响应，并写入结构化日志。
+ * 把业务错误、唯一键冲突和未知异常统一转换为 { code, message, data } 响应，并写入结构化日志。
  */
-import multer from "multer";
+
 import { UniqueConstraintError } from "sequelize";
 
 import { AppError, type AppErrorCode } from "../shared/errors/app-error.js";
@@ -26,17 +26,6 @@ const statusByCode: Record<AppErrorCode, number> = {
 export const errorMiddleware: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) {
     next(error);
-    return;
-  }
-
-  // 上传错误优先归一化为业务可读文案，避免把 multer 内部错误码直接暴露给客户端。
-  if (error instanceof multer.MulterError) {
-    const map: Record<string, string> = {
-      LIMIT_FILE_SIZE: "单文件大小超出限制",
-      LIMIT_FILE_COUNT: "上传文件数量过多",
-      LIMIT_UNEXPECTED_FILE: "请使用表单字段名 files 上传",
-    };
-    fail(res, 400, map[error.code] || error.message);
     return;
   }
 

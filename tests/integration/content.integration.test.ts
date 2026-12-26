@@ -5,13 +5,7 @@ import { Op } from "sequelize";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import {
-  createTestRuntime,
-  promoteToAdmin,
-  resetRedisState,
-  startTestServer,
-  stopTestServer,
-} from "./support/test-runtime.js";
+import { createTestRuntime, promoteToAdmin, startTestServer, stopTestServer } from "./support/test-runtime.js";
 
 import type { AppRuntime } from "../../src/runtime.js";
 import type { Server } from "node:http";
@@ -56,10 +50,7 @@ async function registerAndLogin() {
 describe("public content API", () => {
   beforeAll(async () => {
     runtime = createTestRuntime({ url: "http://localhost/api/revalidate", secret: "test-revalidation" });
-    server = startTestServer(runtime);
-    await runtime.connect();
-    // 限流 / 登录失败计数 / JWT 黑名单都带 TTL 存在 Redis 里，不清理会跨运行残留
-    await resetRedisState(runtime);
+    server = await startTestServer(runtime);
   });
 
   afterEach(() => {
@@ -68,6 +59,7 @@ describe("public content API", () => {
   });
 
   afterAll(async () => {
+    if (!server) return;
     await cleanDatabase().catch(() => {});
     await stopTestServer(server);
     await runtime.disconnect();

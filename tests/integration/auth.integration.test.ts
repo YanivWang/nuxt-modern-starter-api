@@ -8,7 +8,7 @@ import jwt from "jsonwebtoken";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { JWT_SECRET } from "../../src/env.js";
+import { JWT_SECRET, REDIS_PREFIX } from "../../src/env.js";
 import { createTestRuntime, resetRedisState, startTestServer, stopTestServer } from "./support/test-runtime.js";
 
 import type { AppRuntime } from "../../src/runtime.js";
@@ -48,10 +48,7 @@ async function registerAndLogin(username = uniqueUsername(), password = "passwor
 describe("auth and current user API", () => {
   beforeAll(async () => {
     runtime = createTestRuntime();
-    server = startTestServer(runtime);
-    await runtime.connect();
-    // 限流 / 登录失败计数 / JWT 黑名单都带 TTL 存在 Redis 里，不清理会跨运行残留
-    await resetRedisState(runtime);
+    server = await startTestServer(runtime);
   });
 
   beforeEach(async () => {
@@ -59,6 +56,7 @@ describe("auth and current user API", () => {
   });
 
   afterAll(async () => {
+    if (!server) return;
     await cleanDatabase().catch(() => {});
     await stopTestServer(server);
     await runtime.disconnect();
@@ -79,7 +77,7 @@ describe("auth and current user API", () => {
       await request(server).get("/health").timeout(2500).expect(200);
       const readiness = await request(server).get("/ready").timeout(2500).expect(503);
       expect(readiness.body.checks.redis).toBe("failed");
-      await request(server).get("/api/v1/content/news").timeout(2500).expect(200);
+      await request(server).get("/api/v1/test-public").timeout(2500).expect(200);
       await me().expect(500);
     } finally {
       await runtime.redis.connect();
@@ -87,6 +85,61 @@ describe("auth and current user API", () => {
     await request(server).get("/ready").expect(200);
     const recovered = await me().expect(200);
     expect(recovered.headers.ratelimit).toBeDefined();
+  });
+
+  it("isolates login counters and only removes keys of this test database", async () => {
+    const { username, password } = await registerAndLogin();
+    const client = runtime.redis.client!;
+    const counter = REDIS_PREFIX + "login:failed:" + username;
+    const foreign = "test:other:" + randomUUID() + ":login:failed:" + username;
+    await client.set(foreign, "7", { EX: 120 });
+    try {
+      await request(server).post("/api/v1/login").send({ username, password: "invalid123" }).expect(401);
+      expect(await client.get(counter)).toBe("1");
+      expect(await client.ttl(counter)).toBeGreaterThan(0);
+      await request(server).post("/api/v1/login").send({ username, password }).expect(200);
+      expect(await client.get(counter)).toBeNull();
+      await client.set(counter, "1", { EX: 120 });
+      await resetRedisState(runtime);
+      expect(await client.get(counter)).toBeNull();
+      expect(await client.get(foreign)).toBe("7");
+    } finally {
+      await client.del(foreign);
+    }
+  });
+
+  it("stores a 500 character avatar on first patch and rejects 501 without changing it", async () => {
+    const { accessToken } = await registerAndLogin();
+    const auth = { Authorization: "Bearer " + accessToken };
+    const avatar = "a".repeat(500);
+    const patch = (value: string) => request(server).patch("/api/v1/me/profile").set(auth).send({ avatar: value });
+    await patch(avatar).expect(200);
+    await patch(avatar + "b").expect(400);
+    const me = await request(server).get("/api/v1/me").set(auth).expect(200);
+    const profile = await request(server).get("/api/v1/me/profile").set(auth).expect(200);
+    expect(me.body.data.user.avatar).toBe(avatar);
+    expect(profile.body.data.profile.avatar).toBe(avatar);
+    // @starter profile
+    await request(server)
+      .patch("/api/v1/me/profile")
+      .set(auth)
+      .send({ bio: "字".repeat(22000) })
+      .expect(400);
+    const result = await request(server)
+      .patch("/api/v1/me/profile")
+      .set(auth)
+      .send({ bio: "简介", company: "示例", jobTitle: "开发", university: "学校" })
+      .expect(200);
+    expect(result.body.data.profile).toMatchObject({
+      bio: "简介",
+      company: "示例",
+      jobTitle: "开发",
+      university: "学校",
+    });
+    // @end
+    // @starter example
+    await request(server).patch("/api/v1/me/profile").set(auth).send({ birthday: "2026-02-31" }).expect(400);
+    // @end
   });
 
   it("registers a user and rejects duplicate usernames", async () => {

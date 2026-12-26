@@ -16,16 +16,16 @@ function patchBody(partial: Partial<PatchUserProfileBody>): PatchUserProfileBody
   return {
     nickname: undefined,
     avatar: undefined,
-    gender: undefined,
-    birthday: undefined,
-    bio: undefined,
-    address: undefined,
-    company: undefined,
-    jobTitle: undefined,
-    isMarried: undefined,
-    mom: undefined,
-    father: undefined,
-    university: undefined,
+    gender: undefined, // @only example
+    birthday: undefined, // @only example
+    bio: undefined, // @only profile
+    address: undefined, // @only example
+    company: undefined, // @only profile
+    jobTitle: undefined, // @only profile
+    isMarried: undefined, // @only example
+    mom: undefined, // @only example
+    father: undefined, // @only example
+    university: undefined, // @only profile
     ...partial,
   };
 }
@@ -47,6 +47,7 @@ describe("user service", () => {
     expect(JSON.stringify(profile)).not.toContain("$2b$");
   });
 
+  // @starter roles
   it("reads the role for authorization and never leaks it into the public profile", async () => {
     const findByPk = vi.fn().mockResolvedValue({ role: "admin" });
     const database = { models: { User: { findByPk }, UserProfile: {} } } as unknown as AppDatabase;
@@ -74,6 +75,7 @@ describe("user service", () => {
     expect(await createUserService(database).findRoleById(7)).toBeNull();
   });
 
+  // @end
   it("falls back to null nickname when no profile row exists", async () => {
     const findByPk = vi.fn().mockResolvedValue({ id: 7, username: "demo", avatar: null, userProfile: undefined });
     const database = { models: { User: { findByPk }, UserProfile: {} } } as unknown as AppDatabase;
@@ -99,16 +101,16 @@ function buildProfileRow(overrides: Record<string, unknown> = {}) {
     id: 1,
     userId: 7,
     nickname: "小明",
-    gender: null,
-    birthday: null,
-    bio: null,
-    address: null,
-    company: null,
-    jobTitle: null,
-    isMarried: null,
-    mom: null,
-    father: null,
-    university: null,
+    gender: null, // @only example
+    birthday: null, // @only example
+    bio: null, // @only profile
+    address: null, // @only example
+    company: null, // @only profile
+    jobTitle: null, // @only profile
+    isMarried: null, // @only example
+    mom: null, // @only example
+    father: null, // @only example
+    university: null, // @only profile
     createdAt: new Date("2026-08-10T00:00:00.000Z"),
     updatedAt: new Date("2026-08-10T00:00:00.000Z"),
     user: { avatar: "/uploads/profiles/a.png" },

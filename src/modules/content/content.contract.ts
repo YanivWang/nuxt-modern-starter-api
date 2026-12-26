@@ -66,6 +66,7 @@ export const localizedNewsArticleSchema = localizedNewsSummarySchema.extend({
   body: z.array(z.string()),
 });
 
+// @starter example
 export const pricingPlanKeySchema = z.enum(["starter", "growth", "custom"]);
 
 export type PricingPlanKey = z.infer<typeof pricingPlanKeySchema>;
@@ -101,9 +102,10 @@ export const localizedPricingPageSchema = z.object({
   }),
 });
 
+// @end
 export type LocalizedNewsSummary = z.infer<typeof localizedNewsSummarySchema>;
 export type LocalizedNewsArticle = z.infer<typeof localizedNewsArticleSchema>;
-export type LocalizedPricingPage = z.infer<typeof localizedPricingPageSchema>;
+export type LocalizedPricingPage = z.infer<typeof localizedPricingPageSchema>; // @only example
 
 export const newsListSchema = z.object({
   articles: z.array(localizedNewsSummarySchema),
@@ -116,7 +118,9 @@ export const newsListEnvelopeSchema = apiEnvelope(newsListSchema);
 
 export const newsArticleEnvelopeSchema = apiEnvelope(z.object({ article: localizedNewsArticleSchema }));
 
+// @starter news-write
 /** 写接口回显双语原文，与读接口的 article 不是同一形状。 */
 export const newsSourceEnvelopeSchema = apiEnvelope(z.object({ article: newsArticleSchema }));
 
-export const pricingEnvelopeSchema = apiEnvelope(z.object({ pricing: localizedPricingPageSchema }));
+// @end
+export const pricingEnvelopeSchema = apiEnvelope(z.object({ pricing: localizedPricingPageSchema })); // @only example

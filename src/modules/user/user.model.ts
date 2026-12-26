@@ -18,7 +18,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   declare id: CreationOptional<number>;
   declare username: string;
   declare password: string;
-  declare role: CreationOptional<string>;
+  declare role: CreationOptional<string>; // @only roles
   declare avatar: CreationOptional<string | null>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
@@ -46,17 +46,15 @@ export function defineUserModel(sequelize: Sequelize) {
         allowNull: false,
         comment: "密码",
       },
+      // @starter roles
       role: {
         type: DataTypes.STRING(20),
         allowNull: false,
         defaultValue: "user",
         comment: "账号角色：user / admin。admin 才能写公开内容",
       },
-      avatar: {
-        type: DataTypes.STRING,
-        allowNull: true,
-        comment: "头像 URL（本站经 POST /api/uploads/profiles 为 /uploads/profiles/...）",
-      },
+      // @end
+      avatar: { type: DataTypes.STRING(500), allowNull: true, comment: "头像 URL" },
       createdAt: DataTypes.DATE,
       updatedAt: DataTypes.DATE,
     },

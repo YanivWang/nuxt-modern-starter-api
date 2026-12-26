@@ -2,12 +2,12 @@
  * 文件职责：读取对外可展示的用户基础资料。
  * 返回值会剔除 password，并把 Users.avatar 与 UserProfiles.nickname 合并成 /api/me 所需结构。
  */
-import { toUserRole } from "./user.contract.js";
+import { toUserRole, type UserRole } from "./user.contract.js"; // @only roles
 
 import type { AppDatabase } from "../../db/index.js";
-import type { PublicUserProfile, UserRole } from "./user.contract.js";
+import type { PublicUserProfile } from "./user.contract.js";
 
-export type { PublicUserProfile, UserRole } from "./user.contract.js";
+export type { PublicUserProfile } from "./user.contract.js";
 
 /** 当前用户资料：无记录时返回 null（如 JWT 仍有效但库已重置/用户已删） */
 export function createUserService(database: AppDatabase) {
@@ -33,6 +33,7 @@ export function createUserService(database: AppDatabase) {
     };
   }
 
+  // @starter roles
   /**
    * 读取账号角色，供授权中间件使用。
    *
@@ -45,7 +46,11 @@ export function createUserService(database: AppDatabase) {
     return user ? toUserRole(user.role) : null;
   }
 
-  return { findPublicProfileById, findRoleById };
+  // @end
+  return {
+    findPublicProfileById,
+    findRoleById, // @only roles
+  };
 }
 
 export type UserService = ReturnType<typeof createUserService>;

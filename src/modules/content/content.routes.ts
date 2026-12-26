@@ -1,52 +1,57 @@
-/**
- * 文件职责：注册公开内容路由。
- * 新闻/定价读接口匿名可访问；新闻的创建、更新、删除要求管理员。
- *
- * 写接口挂的是 auth + requireAdmin 两层。只挂 auth 是不够的：
- * 它只回答「是不是登录用户」，于是任何人注册一个账号就能删掉全站新闻——
- * 这些接口改的是所有匿名访客都会看到的公开内容，不是调用者自己的资源。
- */
+/** 匿名只读，管理路由需同时提供认证和授权。 */
 import express from "express";
 
 import { asyncHandler } from "../../middlewares/asyncHandler.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import {
-  createNewsSchema,
-  getPricingSchema,
+  createNewsSchema, // @only news-write
+  getPricingSchema, // @only example
   listNewsSchema,
   newsSlugSchema,
-  patchNewsSchema,
+  patchNewsSchema, // @only news-write
 } from "./content.schema.js";
 
-import type { AuthMiddleware } from "../../middlewares/auth.middleware.js";
+import type { AuthMiddleware } from "../../middlewares/auth.middleware.js"; // @only news-write
 import type { ContentController } from "./content.controller.js";
-import type { RequestHandler } from "express";
+import type { RequestHandler } from "express"; // @only news-write
 
-export function createContentRoutes(controller: ContentController, auth: AuthMiddleware, requireAdmin: RequestHandler) {
+// @starter news-write
+export type NewsWriter = { auth: AuthMiddleware; requireAdmin: RequestHandler };
+// @end
+
+export function createContentRoutes(
+  controller: ContentController,
+  writer?: NewsWriter, // @only news-write
+) {
   const router = express.Router();
   router.get("/content/news", validate(listNewsSchema), asyncHandler(controller.listNews, "获取新闻列表失败"));
-  router.post(
-    "/content/news",
-    auth,
-    requireAdmin,
-    validate(createNewsSchema),
-    asyncHandler(controller.createNews, "创建新闻失败"),
-  );
-  router.get("/content/pricing", validate(getPricingSchema), asyncHandler(controller.getPricing, "获取定价页内容失败"));
+  router.get("/content/pricing", validate(getPricingSchema), asyncHandler(controller.getPricing, "获取定价页内容失败")); // @only example
   router.get("/content/news/:slug", validate(newsSlugSchema), asyncHandler(controller.getNews, "获取新闻详情失败"));
-  router.patch(
-    "/content/news/:slug",
-    auth,
-    requireAdmin,
-    validate(patchNewsSchema),
-    asyncHandler(controller.patchNews, "更新新闻失败"),
-  );
-  router.delete(
-    "/content/news/:slug",
-    auth,
-    requireAdmin,
-    validate(newsSlugSchema),
-    asyncHandler(controller.deleteNews, "删除新闻失败"),
-  );
+  // @starter news-write
+  if (writer) {
+    const { auth, requireAdmin } = writer;
+    router.post(
+      "/content/news",
+      auth,
+      requireAdmin,
+      validate(createNewsSchema), // @only news-write
+      asyncHandler(controller.createNews, "创建新闻失败"),
+    );
+    router.patch(
+      "/content/news/:slug",
+      auth,
+      requireAdmin,
+      validate(patchNewsSchema), // @only news-write
+      asyncHandler(controller.patchNews, "更新新闻失败"),
+    );
+    router.delete(
+      "/content/news/:slug",
+      auth,
+      requireAdmin,
+      validate(newsSlugSchema),
+      asyncHandler(controller.deleteNews, "删除新闻失败"),
+    );
+  }
+  // @end
   return router;
 }

@@ -14,45 +14,54 @@
  * 统一覆盖，那里还会反向校验「契约声明的每个状态码都必须能被真的触发」。
  * 这里只保留一条 400：它来自全局 validate 中间件，挑一个代表性端点验证即可。
  */
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto"; // @only chunks
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   createTestRuntime,
-  promoteToAdmin,
-  resetRedisState,
+  promoteToAdmin, // @only news-write
   startTestServer,
   stopTestServer,
 } from "./support/test-runtime.js";
 import { generateOpenApiSpec } from "../../src/openapi.js";
 import { authTokenPairEnvelopeSchema } from "../../src/modules/auth/auth.contract.js";
-import { documentEnvelopeSchema } from "../../src/modules/document/document.contract.js";
+import { documentEnvelopeSchema } from "../../src/modules/document/document.contract.js"; // @only example
 import { errorEnvelopeSchema, nullDataEnvelopeSchema } from "../../src/shared/http/api-envelope.js";
+// @starter news
 import {
   newsArticleEnvelopeSchema,
   newsListEnvelopeSchema,
-  newsSourceEnvelopeSchema,
-  pricingEnvelopeSchema,
+  newsSourceEnvelopeSchema, // @only news-write
+  pricingEnvelopeSchema, // @only example
 } from "../../src/modules/content/content.contract.js";
+// @end
 import {
   meEnvelopeSchema,
   profileEnvelopeSchema,
   updatedProfileEnvelopeSchema,
 } from "../../src/modules/user/user.contract.js";
+// @starter example
 import {
   projectCreatedEnvelopeSchema,
   projectEnvelopeSchema,
   projectListEnvelopeSchema,
 } from "../../src/modules/workspace/workspace.contract.js";
+// @end
+// @starter files
 import {
+  // @starter chunks
   chunkAcceptedEnvelopeSchema,
   emptyDataEnvelopeSchema,
-  imageUploadEnvelopeSchema,
+  // @end
+  imageUploadEnvelopeSchema, // @only images
+  // @starter chunks
   largeUploadInitEnvelopeSchema,
   largeUploadMergeEnvelopeSchema,
   largeUploadStatusEnvelopeSchema,
+  // @end
 } from "../../src/modules/upload/upload.contract.js";
+// @end
 
 import type { AppRuntime } from "../../src/runtime.js";
 import type { Server } from "node:http";
@@ -66,10 +75,13 @@ function uniqueUsername() {
 }
 
 async function cleanDatabase() {
-  const { Document, Project, Workspace, UserRefreshToken, UserProfile, User } = runtime.database.models;
+  const { Document, Project, Workspace } = runtime.database.models; // @only example
+  const { UserRefreshToken, UserProfile, User } = runtime.database.models;
+  // @starter example
   await Document.destroy({ where: {} });
   await Project.destroy({ where: {} });
   await Workspace.destroy({ where: {} });
+  // @end
   await UserRefreshToken.destroy({ where: {} });
   await UserProfile.destroy({ where: {} });
   await User.destroy({ where: {} });
@@ -115,14 +127,12 @@ async function registerAndLogin() {
 describe("API response contract", () => {
   beforeAll(async () => {
     runtime = createTestRuntime();
-    server = startTestServer(runtime);
-    await runtime.connect();
-    // 限流 / 登录失败计数 / JWT 黑名单都带 TTL 存在 Redis 里，不清理会跨运行残留
-    await resetRedisState(runtime);
+    server = await startTestServer(runtime);
     await cleanDatabase();
   });
 
   afterAll(async () => {
+    if (!server) return;
     await cleanDatabase().catch(() => {});
     await stopTestServer(server);
     await runtime.disconnect();
@@ -161,6 +171,7 @@ describe("API response contract", () => {
     expectMatchesContract(profileEnvelopeSchema, filledProfileRes.body, "GET /me/profile（已填写）");
   });
 
+  // @starter example
   it("matches the project and document contracts across the full CRUD path", async () => {
     const { accessToken } = await registerAndLogin();
     const auth = { Authorization: `Bearer ${accessToken}` };
@@ -197,18 +208,36 @@ describe("API response contract", () => {
     const deleteRes = await request(server).delete(`/api/v1/projects/${projectId}`).set(auth).expect(200);
     expectMatchesContract(nullDataEnvelopeSchema, deleteRes.body, "DELETE /projects/{projectId}");
   });
+  // @end
 
+  // @starter news
   it("matches the public content contracts for both the localized and the source shapes", async () => {
     const listRes = await request(server).get("/api/v1/content/news").set("Accept-Language", "zh-CN").expect(200);
     expectMatchesContract(newsListEnvelopeSchema, listRes.body, "GET /content/news");
 
-    const slug = listRes.body.data.articles[0].slug as string;
-    const detailRes = await request(server).get(`/api/v1/content/news/${slug}`).expect(200);
-    expectMatchesContract(newsArticleEnvelopeSchema, detailRes.body, "GET /content/news/{slug}");
+    const slug = "contract-fixture";
+    const { NewsArticle } = runtime.database.models;
+    const localized = { "zh-CN": "测试", "en-US": "Test" };
+    await NewsArticle.create({
+      slug,
+      title: localized,
+      description: localized,
+      body: { "zh-CN": ["测试"], "en-US": ["Test"] },
+      publishedAt: "2000-01-01",
+    });
+    try {
+      const detailRes = await request(server).get(`/api/v1/content/news/${slug}`).expect(200);
+      expectMatchesContract(newsArticleEnvelopeSchema, detailRes.body, "GET /content/news/{slug}");
+    } finally {
+      await NewsArticle.destroy({ where: { slug } });
+    }
 
+    // @starter example
     const pricingRes = await request(server).get("/api/v1/content/pricing").expect(200);
     expectMatchesContract(pricingEnvelopeSchema, pricingRes.body, "GET /content/pricing");
+    // @end
 
+    // @starter news-write
     // 写接口回显的是未折叠的双语原文，与读接口的 article 不是同一形状
     const { username, accessToken } = await registerAndLogin();
     // 内容写接口要求 admin；注册出来的账号默认是 user
@@ -234,8 +263,11 @@ describe("API response contract", () => {
 
     const deleteRes = await request(server).delete(`/api/v1/content/news/${created.slug}`).set(auth).expect(200);
     expectMatchesContract(nullDataEnvelopeSchema, deleteRes.body, "DELETE /content/news/{slug}");
+    // @end
   });
+  // @end
 
+  // @starter images
   // 通用图片与头像图片共用 ImageUploadResult，但落盘目录段不同；
   // 只跑其中一个的话，另一个端点的响应形状实际从未被真实响应验证过。
   it.each([
@@ -253,7 +285,13 @@ describe("API response contract", () => {
       .expect(200);
 
     expectMatchesContract(imageUploadEnvelopeSchema, res.body, label);
+    const uploaded = await request(server)
+      .get(res.body.data.urls[0] as string)
+      .expect(200);
+    expect(uploaded.body).toEqual(png);
+    expect(uploaded.headers["cross-origin-resource-policy"]).toBe("cross-origin");
   });
+  // @end
 
   it("rejects an unknown profile field with 400 instead of ignoring it", async () => {
     const { accessToken } = await registerAndLogin();
@@ -272,6 +310,7 @@ describe("API response contract", () => {
     expect(declaredStatuses("PATCH /api/v1/me/profile"), "契约里没有声明 400").toContain("400");
   });
 
+  // @starter chunks
   it("keeps aborting an unknown upload idempotent instead of erroring", async () => {
     const { accessToken } = await registerAndLogin();
 
@@ -360,4 +399,5 @@ describe("API response contract", () => {
       .expect(200);
     expectMatchesContract(emptyDataEnvelopeSchema, abortRes.body, "DELETE /uploads/large/{uploadId}");
   });
+  // @end
 });

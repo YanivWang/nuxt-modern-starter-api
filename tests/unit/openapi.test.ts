@@ -32,7 +32,9 @@ function expectJsonRequestSchema(operation: {
  * 带路径参数但不会 404 的端点。
  * 取消上传任务是幂等的：任务不存在或已被清理时同样返回成功，客户端重复取消不该收到错误。
  */
-const NO_NOT_FOUND = new Set(["DELETE /api/v1/uploads/large/{uploadId}"]);
+const NO_NOT_FOUND = new Set<string>([
+  "DELETE /api/v1/uploads/large/{uploadId}", // @only chunks
+]);
 
 describe("openapi generation", () => {
   it("builds request schemas from zod validation schemas", async () => {
@@ -40,9 +42,9 @@ describe("openapi generation", () => {
 
     const spec = generateOpenApiSpec();
     const registerBody = expectJsonRequestSchema(spec.paths["/api/v1/register"].post);
-    const largeUploadBody = expectJsonRequestSchema(spec.paths["/api/v1/uploads/large/init"].post);
+    const largeUploadBody = expectJsonRequestSchema(spec.paths["/api/v1/uploads/large/init"].post); // @only chunks
     const registerProperties = expectProperties(registerBody);
-    const largeUploadProperties = expectProperties(largeUploadBody);
+    const largeUploadProperties = expectProperties(largeUploadBody); // @only chunks
 
     expect(registerProperties.username).toMatchObject({
       type: "string",
@@ -50,17 +52,21 @@ describe("openapi generation", () => {
       maxLength: 100,
     });
     expect(registerBody.required).toContain("password");
+    // @starter news-write
     const news = expectProperties(expectJsonRequestSchema(spec.paths["/api/v1/content/news"].post));
     const patch = expectProperties(expectJsonRequestSchema(spec.paths["/api/v1/content/news/{slug}"].patch));
     expect(news.slug.maxLength).toBe(120);
     expect(news.publishedAt.maxLength).toBe(32);
     expect(patch.publishedAt.maxLength).toBe(32);
+    // @end
+    // @starter chunks
     expect(largeUploadProperties.fileMd5).toMatchObject({
       type: "string",
       minLength: 32,
       maxLength: 32,
       pattern: "^[a-fA-F0-9]{32}$",
     });
+    // @end
     expect(spec.components.schemas.ErrorBody).toMatchObject({
       additionalProperties: false,
       required: ["code", "message", "data"],
@@ -109,11 +115,14 @@ describe("openapi generation", () => {
 
     const spec = generateOpenApiSpec();
 
+    expect(spec.components.schemas.MeBody.properties?.code).toMatchObject({ const: 200 });
     // 业务成功恒为 200，HTTP status 才用 201 表达「已创建」。
     // 写成任意整数会让前端的 assertApiSuccess 失去契约依据。
+    // @starter example
     expect(spec.components.schemas.ProjectListBody.properties?.code).toMatchObject({ const: 200 });
     expect(spec.paths["/api/v1/projects"].post.responses["201"]).toBeDefined();
     expect(spec.paths["/api/v1/projects"].post.responses["200"]).toBeUndefined();
+    // @end
   });
 
   it("declares the error statuses that each endpoint can actually return", async () => {

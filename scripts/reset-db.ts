@@ -22,6 +22,7 @@ async function main() {
     return;
   }
 
+  await migrator.pending(); // 先校验本项目的迁移历史，禁止跨项目重置
   await database.sequelize.drop();
   await migrator.up();
   console.log(`数据库已通过迁移重建（APP_ENV=${APP_ENV}）`);

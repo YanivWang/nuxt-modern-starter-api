@@ -36,7 +36,7 @@ src/modules/upload/
     LargeUploadStorage Port：分片目录解析、init/status/chunk/merge/abort
 
   index.ts
-    模块公开入口：只导出 createUploadRoutes 和两个 Port 类型
+    模块公开入口：按选项导出 createImageRoutes、createChunkRoutes、uploadError 和对应 Port 类型
 
 src/infrastructure/storage/
   local-file-storage.adapter.ts
