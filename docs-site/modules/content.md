@@ -43,14 +43,14 @@ src/infrastructure/revalidation/nuxt-content-revalidator.ts
 
 ## 对外接口
 
-| 方法     | 路径                         | 鉴权  | 说明                 |
-| -------- | ---------------------------- | ----- | -------------------- |
-| `GET`    | `/api/v1/content/news`       | 否    | 本地化新闻列表       |
-| `GET`    | `/api/v1/content/news/:slug` | 否    | 本地化新闻详情       |
-| `GET`    | `/api/v1/content/pricing`    | 否    | 本地化定价页内容     |
-| `POST`   | `/api/v1/content/news`       | admin | 创建新闻（内存写入） |
-| `PATCH`  | `/api/v1/content/news/:slug` | admin | 更新新闻（内存写入） |
-| `DELETE` | `/api/v1/content/news/:slug` | admin | 删除新闻（内存删除） |
+| 方法     | 路径                         | 鉴权  | 说明             |
+| -------- | ---------------------------- | ----- | ---------------- |
+| `GET`    | `/api/v1/content/news`       | 否    | 本地化新闻列表   |
+| `GET`    | `/api/v1/content/news/:slug` | 否    | 本地化新闻详情   |
+| `GET`    | `/api/v1/content/pricing`    | 否    | 本地化定价页内容 |
+| `POST`   | `/api/v1/content/news`       | admin | 创建新闻         |
+| `PATCH`  | `/api/v1/content/news/:slug` | admin | 更新新闻         |
+| `DELETE` | `/api/v1/content/news/:slug` | admin | 删除新闻         |
 
 读接口公开访问；写接口（`POST` / `PATCH` / `DELETE`）挂 `authMiddleware` + `requireAdmin` 两层。
 
@@ -105,7 +105,9 @@ locale 解析顺序（`resolveLocale()`）：
 `publishedAt` 存字符串而不是 `DATEONLY`。契约把它定义为不透明字符串，
 换成日期类型会在读回时被驱动重新格式化，响应体与 OpenAPI 对不上。
 
-列表排序为 `publishedAt DESC, createdAt DESC`：同一天发布的多篇，后入库的排在前面。
+`slug` 最长 120 个字符，`publishedAt` 最长 32 个字符。创建和更新共用对应的校验规则，超出长度返回 400。
+
+列表按 `publishedAt DESC, createdAt DESC, id DESC` 排序。发布时间和入库时间相同的文章按唯一 ID 排序。
 
 `GET /content/news` 分页返回，`limit` 默认 20、上限 100，`offset` 默认 0，
 响应 `data` 含 `articles` 与 `pagination`（`total` / `limit` / `offset` / `hasMore`）。
@@ -114,13 +116,7 @@ locale 解析顺序（`resolveLocale()`）：
 `hasMore` 由服务端按「offset + 本页实际条数 < total」算好下发。用本页实际条数而不是 `limit`：
 最后一页不足一页时，按 `limit` 算会多报一页，消费方会白发一次请求。
 
-`total` 与本页数据来自同一次 `findAndCountAll`。先 `count` 再 `findAll` 的话，
-两次查询之间的写入会让 `total` 和本页内容对不上。
-
-**翻页要求排序稳定。** 排序键是 `publishedAt DESC, createdAt DESC`，
-`createdAt` 在同一发布日内充当去歧义的次键 —— 只按 `publishedAt` 排的话，
-同日多篇在两次查询间的相对次序由数据库自行决定，翻页会重复或漏掉文章，
-而每一页单独看都是「对的」。集成测试里有一条用例专门盯这个。
+`findAndCountAll` 会发出两条 SQL。每次请求在同一个 `REPEATABLE READ` 只读事务内查询总数和本页数据，确保二者共享快照。不同分页请求之间若发生增删，`offset` 对应的位置仍可能变化。
 
 ## 读接口示例
 
@@ -255,7 +251,7 @@ Body: { "paths": ["/news", "/news/{slug}", "/en/news", "/en/news/{slug}"] }
 
 本地联调时，`.env.development` 通常包含：
 
-```env
+```ini
 NUXT_REVALIDATE_URL=http://localhost:3000/api/revalidate
 REVALIDATE_SECRET=dev_revalidate_secret_replace_with_random_string
 ```

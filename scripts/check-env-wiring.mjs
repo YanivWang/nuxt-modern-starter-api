@@ -17,6 +17,8 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import yaml from "js-yaml";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
@@ -49,14 +51,8 @@ function declaredEnvKeys(relative) {
 
 /** 读生产 compose 里 api 服务 environment 块显式映射的变量名。 */
 function wiredEnvKeys() {
-  const compose = read("docker/docker-compose.yaml");
-  const apiSection = compose.split("\n  api:")[1];
-  if (apiSection === undefined) {
-    console.error("[env-wiring] docker/docker-compose.yaml 里找不到 api 服务");
-    process.exit(1);
-  }
-  // environment 块的条目缩进 6 空格；volumes 等同级键缩进 4 空格，因此按缩进就能划出边界
-  return new Set([...apiSection.matchAll(/^ {6}([A-Z_0-9]+):/gm)].map((match) => match[1]));
+  const compose = yaml.load(read("docker/docker-compose.yaml"));
+  return new Set(Object.keys(compose.services.api.environment));
 }
 
 const declared = declaredEnvKeys(".env.production.example");

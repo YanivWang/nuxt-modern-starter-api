@@ -45,6 +45,22 @@ export const errorMiddleware: ErrorRequestHandler = (error, req, res, next) => {
     return;
   }
 
+  // 只映射解析器已知的错误类型，避免透传任意异常的 status、message 或原始请求体。
+  const parserType = error instanceof Error && "type" in error ? error.type : undefined;
+  const tooLarge = parserType === "entity.too.large" || parserType === "parameters.too.many";
+  if (tooLarge || parserType === "entity.parse.failed" || parserType === "request.size.invalid") {
+    const statusCode = tooLarge ? 413 : 400;
+    logger.warn("request_client_error", {
+      requestId: req.requestId,
+      method: req.method,
+      routePath: expressRoutePath(req),
+      statusCode,
+      error: serializeError(error),
+    });
+    fail(res, statusCode, tooLarge ? "请求体过大" : "请求体格式错误");
+    return;
+  }
+
   const appError = error instanceof AppError ? error : null;
   const statusCode = appError ? statusByCode[appError.code] : 500;
   const msg = appError?.expose ? appError.message : "服务器内部错误";
@@ -55,9 +71,7 @@ export const errorMiddleware: ErrorRequestHandler = (error, req, res, next) => {
     routePath: expressRoutePath(req),
     error: serializeError(error),
     method: req.method,
-    url: req.originalUrl,
     statusCode: statusCode,
-    clientMsg: msg,
   };
 
   if (statusCode >= 500) {

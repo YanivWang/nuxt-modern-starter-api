@@ -15,9 +15,6 @@
  * 这里只保留一条 400：它来自全局 validate 中间件，挑一个代表性端点验证即可。
  */
 import { createHash, randomBytes } from "node:crypto";
-import fs from "node:fs/promises";
-import path from "node:path";
-
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -29,8 +26,6 @@ import {
   stopTestServer,
 } from "./support/test-runtime.js";
 import { generateOpenApiSpec } from "../../src/openapi.js";
-import { projectRoot } from "../../src/utils/projectRoot.js";
-import { LARGE_UPLOAD_CHUNKS_ROOT } from "../../src/infrastructure/storage/local-large-upload.adapter.js";
 import { authTokenPairEnvelopeSchema } from "../../src/modules/auth/auth.contract.js";
 import { documentEnvelopeSchema } from "../../src/modules/document/document.contract.js";
 import { errorEnvelopeSchema, nullDataEnvelopeSchema } from "../../src/shared/http/api-envelope.js";
@@ -65,9 +60,6 @@ import type { z } from "zod";
 
 let server: Server;
 let runtime: AppRuntime;
-
-/** 大文件用例留下的落盘产物，afterAll 逐个删除，避免仓库里堆积测试残留。 */
-const createdFiles: string[] = [];
 
 function uniqueUsername() {
   return `contract_${Date.now()}_${Math.random().toString(16).slice(2)}`;
@@ -132,10 +124,6 @@ describe("API response contract", () => {
 
   afterAll(async () => {
     await cleanDatabase().catch(() => {});
-    // recursive：createdFiles 里既有落盘文件，也有分片暂存根目录下的目录
-    for (const target of createdFiles) {
-      await fs.rm(target, { recursive: true, force: true }).catch(() => {});
-    }
     await stopTestServer(server);
     await runtime.disconnect();
   });
@@ -265,10 +253,6 @@ describe("API response contract", () => {
       .expect(200);
 
     expectMatchesContract(imageUploadEnvelopeSchema, res.body, label);
-
-    for (const url of res.body.data.urls as string[]) {
-      createdFiles.push(path.join(projectRoot, "uploads", url.replace(/^\/uploads\//, "")));
-    }
   });
 
   it("rejects an unknown profile field with 400 instead of ignoring it", async () => {
@@ -333,23 +317,13 @@ describe("API response contract", () => {
     expectMatchesContract(largeUploadStatusEnvelopeSchema, statusRes.body, "GET /uploads/large/{uploadId}/status");
     expect(statusRes.body.data.receivedIndices).toEqual([0]);
 
-    const mergeRes = await request(server)
-      .post(`/api/v1/uploads/large/${uploadId}/merge`)
-      .set(auth)
-      .send({})
-      .expect(200);
+    const merge = () => request(server).post(`/api/v1/uploads/large/${uploadId}/merge`).set(auth).send({}).expect(200);
+    const [mergeRes, retry] = await Promise.all([merge(), merge()]);
+    expect([mergeRes.body.data.merged, retry.body.data.merged].sort()).toEqual([false, true]);
+    expect(retry.body.data.url).toBe(mergeRes.body.data.url);
     expectMatchesContract(largeUploadMergeEnvelopeSchema, mergeRes.body, "POST /uploads/large/{uploadId}/merge");
 
     const publicUrl = mergeRes.body.data.url as string;
-    createdFiles.push(
-      path.join(projectRoot, "uploads", publicUrl.replace(/^\/uploads\//, "")),
-      path.join(projectRoot, ".data", "large-upload-done", `${uploadId}.json`),
-      path.join(projectRoot, ".data", "large-upload-hash-index", `${fileMd5}.json`),
-      // merge 与 abort 只删到 <chunksRoot>/<md5>/<uploadId> 这一层，<md5>/ 空壳会留下。
-      // 生产环境由 purgeStaleLargeUploads 的 rmdir 回收，但测试不能指望那个周期任务。
-      path.join(LARGE_UPLOAD_CHUNKS_ROOT, fileMd5),
-    );
-
     // 合并完成后临时目录已删，status 走的是 done marker 分支——字段与上面那次并不相同
     const doneStatusRes = await request(server).get(`/api/v1/uploads/large/${uploadId}/status`).set(auth).expect(200);
     expectMatchesContract(
@@ -358,6 +332,7 @@ describe("API response contract", () => {
       "GET /uploads/large/{uploadId}/status（已完成）",
     );
     expect(doneStatusRes.body.data.status).toBe("done");
+    expect(doneStatusRes.body.data.publicUrl).toBe(publicUrl);
 
     // 同一 MD5 再 init 一次会命中秒传索引，走的是 instant 分支
     const instantRes = await request(server).post("/api/v1/uploads/large/init").set(auth).send(initBody).expect(200);
@@ -367,7 +342,7 @@ describe("API response contract", () => {
     // 取消一个全新的任务：它返回空对象而不是 null，这条也在契约里
     const otherContent = randomBytes(chunkSize);
     const otherMd5 = createHash("md5").update(otherContent).digest("hex");
-    createdFiles.push(path.join(LARGE_UPLOAD_CHUNKS_ROOT, otherMd5));
+
     const otherInit = await request(server)
       .post("/api/v1/uploads/large/init")
       .set(auth)

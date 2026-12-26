@@ -132,7 +132,7 @@ export const JWT_SECRET = (() => {
 export const PORT = requirePortLike("PORT", 3000);
 export const DB_PORT = requirePortLike("DB_PORT", 3306);
 export const AUTH_TOKEN_BLACKLIST_ENABLED = optionalBoolean("AUTH_TOKEN_BLACKLIST_ENABLED", true);
-// Redis 当前只服务于 JWT 黑名单；关闭黑名单时允许不提供 REDIS_URL。
+// 关闭黑名单时可不提供地址。保留地址会继续使用 Redis 限流和记录登录失败。
 export const REDIS_URL = AUTH_TOKEN_BLACKLIST_ENABLED ? requireEnv("REDIS_URL") : trimUnset(process.env.REDIS_URL);
 export const DB_HOST = requireEnv("DB_HOST");
 export const DB_USER = requireEnv("DB_USER");

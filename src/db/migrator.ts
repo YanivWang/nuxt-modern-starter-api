@@ -14,12 +14,28 @@ import { database } from "./index.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// 沿用生产的 .js 标识，读取旧 .ts 记录时只做映射，避免改写已有迁移历史。
+const migrationName = (name: string) => name.replace(/\.ts$/, ".js");
+
+class MigrationStorage extends SequelizeStorage {
+  override async executed() {
+    return [...new Set((await super.executed()).map(migrationName))];
+  }
+
+  override async unlogMigration({ name }: { name: string }) {
+    // 回滚也必须清除旧入口留下的记录，否则下一次 up 会漏跑。
+    await this.syncModel();
+    await this.model.destroy({ where: { name: [name, name.replace(/\.js$/, ".ts")] } });
+  }
+}
+
 export const migrator = new Umzug({
   migrations: {
     glob: path.join(__dirname, "migrations/*.{js,ts}"),
+    resolve: (params) => Umzug.defaultResolver({ ...params, name: migrationName(params.name) }),
   },
   context: database.sequelize.getQueryInterface(),
-  storage: new SequelizeStorage({ sequelize: database.sequelize }),
+  storage: new MigrationStorage({ sequelize: database.sequelize }),
   logger: {
     info: (message) => logger.info("migration_info", { message }),
     warn: (message) => logger.warn("migration_warn", { message }),

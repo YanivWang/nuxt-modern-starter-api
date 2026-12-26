@@ -64,6 +64,31 @@ describe("auth and current user API", () => {
     await runtime.disconnect();
   });
 
+  it("keeps public routes available, fails closed for authentication and recovers after Redis disconnect", async () => {
+    const { accessToken } = await registerAndLogin();
+    const client = runtime.redis.client;
+    if (!client) throw new Error("test requires Redis");
+    const me = () =>
+      request(server)
+        .get("/api/v1/me")
+        .set("Authorization", "Bearer " + accessToken)
+        .timeout(2500);
+    await me().expect(200);
+    client.destroy();
+    try {
+      await request(server).get("/health").timeout(2500).expect(200);
+      const readiness = await request(server).get("/ready").timeout(2500).expect(503);
+      expect(readiness.body.checks.redis).toBe("failed");
+      await request(server).get("/api/v1/content/news").timeout(2500).expect(200);
+      await me().expect(500);
+    } finally {
+      await runtime.redis.connect();
+    }
+    await request(server).get("/ready").expect(200);
+    const recovered = await me().expect(200);
+    expect(recovered.headers.ratelimit).toBeDefined();
+  });
+
   it("registers a user and rejects duplicate usernames", async () => {
     const username = uniqueUsername();
     const password = "password123";

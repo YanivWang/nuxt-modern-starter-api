@@ -30,6 +30,7 @@ function fakeRedis() {
   };
 
   const client = {
+    isReady: true,
     multi: vi.fn(() => multi),
     incr: vi.fn(() => Promise.resolve(1)),
     expire: vi.fn(() => Promise.resolve(true)),

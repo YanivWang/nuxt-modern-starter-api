@@ -51,7 +51,9 @@ src/modules/document/
 字段校验：
 
 - `title`：若提供，trim 后 1～160 字符。
-- `content`：若提供，最大 10,000,000 字符（约 10MB 文本）。
+- `content` 最多 10,000,000 个 UTF-16 码元，与 JavaScript 字符串的 `length` 一致。
+
+PATCH 先认证，再用专用 JSON 解析器读取最多 60,001,984 字节。每个码元按最多 6 字节的 Unicode 转义预留空间，另计标题和 JSON 结构。超出字节上限返回 413，JSON 格式错误或正文超出字段长度返回 400。普通接口仍使用 `REQUEST_BODY_LIMIT`。
 
 成功响应示例：
 
@@ -75,7 +77,7 @@ src/modules/document/
 
 - 文档与项目是一对一关系，`Documents.projectId` 唯一。
 - 读取和保存都按 `ownerId = req.user.id` 过滤；其他用户访问返回 `404`。
-- 保存文档时会将 Document 标题写回关联 Project，使项目标题与文档标题保持一致。
+- 项目改名和文档保存都先锁项目、再锁关联文档。若两个请求都指定标题，按事务取得项目锁的顺序更新，后者生效。仅更新正文时沿用锁内读到的标题。
 - 文档内容当前存储为 LONGTEXT，适合编辑器 HTML；后续可扩展版本历史或协作能力。
 
 ## 与前端协作

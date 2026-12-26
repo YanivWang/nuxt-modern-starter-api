@@ -55,7 +55,7 @@ async function registerAndLogin() {
 
 describe("public content API", () => {
   beforeAll(async () => {
-    runtime = createTestRuntime();
+    runtime = createTestRuntime({ url: "http://localhost/api/revalidate", secret: "test-revalidation" });
     server = startTestServer(runtime);
     await runtime.connect();
     // 限流 / 登录失败计数 / JWT 黑名单都带 TTL 存在 Redis 里，不清理会跨运行残留
@@ -63,6 +63,7 @@ describe("public content API", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -116,6 +117,30 @@ describe("public content API", () => {
     const lastRes = await request(server).get(`/api/v1/content/news?limit=${total}&offset=0`).expect(200);
     expect(lastRes.body.data.articles).toHaveLength(total);
     expect(lastRes.body.data.pagination.hasMore).toBe(false);
+  });
+
+  it("orders ties by id across page boundaries", async () => {
+    const sameTime = new Date("2026-01-01T00:00:00Z");
+    const localized = { "zh-CN": "测试", "en-US": "test" };
+    const { NewsArticle } = runtime.database.models;
+    const rows = await NewsArticle.bulkCreate(
+      [1, 2, 3].map(() => ({
+        slug: uniqueSlug(),
+        title: localized,
+        description: localized,
+        body: { "zh-CN": ["测试"], "en-US": ["test"] },
+        publishedAt: "9999-12-31",
+        createdAt: sameTime,
+      })),
+    );
+    try {
+      const pages = await Promise.all(
+        [0, 1, 2].map((offset) => request(server).get("/api/v1/content/news").query({ limit: 1, offset }).expect(200)),
+      );
+      expect(pages.map((r) => r.body.data.articles[0].slug as string)).toEqual(rows.map((row) => row.slug).reverse());
+    } finally {
+      await NewsArticle.destroy({ where: { slug: rows.map((row) => row.slug) } });
+    }
   });
 
   it("rejects a limit above the shared maximum instead of scanning the whole table", async () => {
@@ -172,11 +197,9 @@ describe("public content API", () => {
   });
 
   it("creates, updates, deletes news and triggers revalidation", async () => {
-    const slug = uniqueSlug();
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "",
-    });
+    // 两个字段恰好达到数据库上限时仍要能写入。
+    const slug = uniqueSlug().padEnd(120, "a");
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, body: null });
     vi.stubGlobal("fetch", fetchMock);
 
     const { username, accessToken } = await registerAndLogin();
@@ -196,9 +219,25 @@ describe("public content API", () => {
         "zh-CN": ["第一段中文正文"],
         "en-US": ["First English paragraph"],
       },
-      publishedAt: "2026-07-08",
+      publishedAt: "2".repeat(32),
     };
 
+    const writeNews = () =>
+      request(server)
+        .post("/api/v1/content/news")
+        .set("Authorization", "Bearer " + accessToken);
+    await writeNews()
+      .send({ ...createPayload, slug: "a".repeat(121) })
+      .expect(400);
+    await writeNews()
+      .send({ ...createPayload, publishedAt: "2".repeat(33) })
+      .expect(400);
+    await request(server)
+      .patch("/api/v1/content/news/" + slug)
+      .set("Authorization", "Bearer " + accessToken)
+      .send({ publishedAt: "2".repeat(33) })
+      .expect(400);
+    expect(fetchMock).not.toHaveBeenCalled();
     const createRes = await request(server)
       .post("/api/v1/content/news")
       .set("Authorization", `Bearer ${accessToken}`)
@@ -211,10 +250,12 @@ describe("public content API", () => {
     const persisted = await runtime.database.models.NewsArticle.findOne({ where: { slug } });
     expect(persisted?.title["zh-CN"]).toBe("测试新闻标题");
     expect(persisted?.body["en-US"]).toEqual(["First English paragraph"]);
+    expect(persisted?.publishedAt).toBe(createPayload.publishedAt);
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.any(String),
+      "http://localhost/api/revalidate",
       expect.objectContaining({
         method: "POST",
+        headers: expect.objectContaining({ "x-revalidate-secret": "test-revalidation" }),
         body: JSON.stringify({
           paths: ["/news", `/news/${slug}`, "/en/news", `/en/news/${slug}`],
         }),
@@ -252,7 +293,7 @@ describe("public content API", () => {
         title: { "zh-CN": "x", "en-US": "x" },
         description: { "zh-CN": "x", "en-US": "x" },
         body: { "zh-CN": ["x"], "en-US": ["x"] },
-        publishedAt: "2026-07-08",
+        publishedAt: "2".repeat(32),
       })
       .expect(401);
   });
@@ -272,7 +313,7 @@ describe("public content API", () => {
         title: { "zh-CN": "x", "en-US": "x" },
         description: { "zh-CN": "x", "en-US": "x" },
         body: { "zh-CN": ["x"], "en-US": ["x"] },
-        publishedAt: "2026-07-08",
+        publishedAt: "2".repeat(32),
       })
       .expect(403);
     expect(createRes.body.message).toBe("需要管理员权限");

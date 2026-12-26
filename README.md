@@ -86,7 +86,7 @@ server.ts
 | ---------------------------------- | ------------------------------------------------------------------------------ |
 | `src/env.ts`                       | 加载 `.env.{APP_ENV}` 与 `.env.{APP_ENV}.local`，集中校验运行环境              |
 | `src/db/`                          | Sequelize 连接、模型注册、Umzug 迁移器和迁移文件                               |
-| `src/redis.ts`                     | JWT 黑名单 Redis 连接；关闭黑名单时可不启用 Redis                              |
+| `src/redis.ts`                     | Redis 连接用于 JWT 黑名单、共享限流和登录失败计数                              |
 | `src/runtime.ts`                   | 唯一组合根：创建 Adapter、组装模块并管理依赖生命周期                           |
 | `src/infrastructure/`              | Redis、内存内容、Nuxt revalidate、本地文件、限流存储、指标、清理任务等 Adapter |
 | `src/shared/http/`                 | 全站共用的 HTTP 契约，如分页入参约定与 `{ code, message, data }` 响应信封      |
@@ -256,9 +256,11 @@ pnpm contract:check-consumer # 校验同机前端仓库引入的副本是否已�
 
 当前 OpenAPI security 只声明 Bearer JWT；Cookie + CSRF 的 Web App 接入细节以本 README 的“Web App 授权约定”为准。
 
+普通 JSON 和表单请求使用 `REQUEST_BODY_LIMIT`（默认 1 MiB）。仅 `PATCH /api/v1/documents/:documentId` 在认证后使用独立的 JSON 上限，兼容正文的 1,000 万个 UTF-16 码元和 JSON 转义。JSON 格式错误及字段超限返回 400，请求体过大返回 413。
+
 ## 数据库迁移
 
-项目使用 Umzug 管理数据库结构，迁移文件位于 `src/db/migrations/`。
+项目使用 Umzug 管理数据库结构，迁移文件位于 `src/db/migrations/`。源码与编译入口统一使用 `.js` 标识，查询和回滚也兼容旧库的 `.ts` 记录。
 
 ```bash
 pnpm db:migrate          # 执行所有待执行迁移
@@ -267,6 +269,17 @@ pnpm db:migrate:executed # 查看已执行迁移
 pnpm db:migrate:undo     # 回滚最后一个迁移
 pnpm db:drop-create      # 仅开发使用：删除所有表后重新执行迁移
 ```
+
+开发和测试环境启动时会自动执行待处理迁移。生产 Compose 通过独立的 `migrate` 服务执行迁移，详见下方生产部署。
+
+自行部署时，先确认目标 MySQL 已就绪、当前主机能访问该库，再在启动 API 前执行以下命令。`db:migrate:prod` 显式选择生产环境，读取 `.env.production` 和可选的 `.env.production.local`。进程中已有的数据库配置仍优先，运行前请核对目标。
+
+```bash
+pnpm build
+pnpm db:migrate:prod
+```
+
+生产库只通过迁移管理，禁止使用 `sequelize.sync()` 或 `db:drop-create`。开发库结构与迁移历史不一致时，可在确认数据可丢弃后重建开发库。
 
 ## 管理员账号
 
@@ -283,22 +296,11 @@ pnpm db:grant-admin --list                # 列出当前所有 admin
 角色由授权中间件每次请求现查数据库，不从 JWT 读取，因此授予和收回都立刻生效，
 不需要等对方的 access token 过期。
 
-开发和测试环境启动时会自动执行 pending migrations；生产环境只验证数据库连接，部署前请显式运行迁移。生产镜像构建完成后也可以执行：
-
-```bash
-pnpm build
-pnpm db:migrate:prod
-```
-
-不要在生产环境使用 `sequelize.sync()` 或 `db:drop-create` 管理表结构。
-
-迁移文件直接使用 `createTable` / `addIndex`，不含旧版幂等守卫。本地 schema 与代码不一致时，开发环境可 `pnpm db:drop-create` 或重建 Docker MySQL volume。
-
 ## 测试
 
 `pnpm test` 会在 `APP_ENV=test` 下运行单元测试、API 集成测试和环境变量校验。完整 API 集成测试依赖 MySQL 与 Redis，默认读取 `.env.test`。
 
-本地运行前请确保测试库和 Redis 可用；CI 已在 `.github/workflows/ci.yml` 中配置 MySQL/Redis services。注意 `.env.test` 默认 Redis 带密码，如果本地使用无密码 Redis，需要临时覆盖 `REDIS_URL` 或调整 `.env.test`。
+集成测试会清理数据，请使用专用 MySQL 测试库和专用的非零 Redis 逻辑库。CI 使用 `redis://127.0.0.1:6379/1`，本机地址需按实际密码和端口设置。测试拒绝清空 0 号库。上传测试使用独立临时目录，新闻刷新测试显式配置并模拟回调，不访问开发服务。
 
 只验证不依赖外部服务的逻辑时，可以运行：
 
@@ -361,7 +363,7 @@ pnpm test:unit
 - `DELETE /api/v1/uploads/large/:uploadId` 取消任务并清理临时分片与会话。
 - 上传会话、完成标记和秒传索引保存在本地 `.data/`，最终文件落在 `uploads/large/` 并通过 `/uploads/...` 公开访问。
 
-当前大文件上传是本地磁盘实现，适合单实例；多实例部署前应改为对象存储或把会话/锁迁移到共享基础设施。
+本地磁盘上传适用于单个 Node 进程。同一用户并发合并同一任务时只发布一份文件，重试返回相同 URL。多个进程或实例需要共享的会话、存储和锁。
 
 ## 生产部署
 
@@ -377,14 +379,7 @@ cp .env.production.example .env.production
 若前端依赖新闻写操作后的 SWR 缓存失效，还需配置可达的 `NUXT_REVALIDATE_URL` 与匹配的 `REVALIDATE_SECRET`。
 默认 `AUTH_TOKEN_BLACKLIST_ENABLED=true`，服务会依赖 Redis 记录登出后的 JWT 黑名单。只有确认业务接受“已签发 JWT 在过期前无法主动失效”时，才建议改为 `false`。
 
-2. 构建并执行数据库迁移：
-
-```bash
-pnpm build
-pnpm db:migrate:prod
-```
-
-3. 启动 Docker Compose：
+2. 运行生产 Compose。它会构建发布镜像，等待 MySQL 就绪，再用同一镜像在容器网络内执行迁移。迁移失败时新 API 不会启动。
 
 ```bash
 pnpm docker:prod
@@ -396,7 +391,7 @@ pnpm docker:prod
 pnpm docker:prod:down
 ```
 
-生产 Compose 会启动 MySQL、Redis、API 应用和 Nginx 网关。`api` 服务暴露 `/health` 健康检查，网关会等待 API healthy 后再启动。应用还提供 `/ready`，用于检查 MySQL 和启用状态下的 Redis；当 `AUTH_TOKEN_BLACKLIST_ENABLED=false` 时，Redis 检查会标记为 `disabled`。
+生产 Compose 会启动 MySQL、Redis、API 应用和 Nginx 网关。`api` 服务暴露 `/health` 健康检查，网关会等待 API healthy 后再启动。应用还提供 `/ready`，用于检查 MySQL 和启用状态下的 Redis；只有未配置 `REDIS_URL` 时，Redis 检查才会标记为 `disabled`。
 生产 Compose 默认只把 Nginx 网关映射到宿主机 `GATEWAY_HOST_PORT`（默认 `2027`），`api` 的 3000 端口只在 Compose 网络内部使用。
 
 ### 部署约定

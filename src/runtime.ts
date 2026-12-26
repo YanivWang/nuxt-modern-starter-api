@@ -26,7 +26,9 @@ import { createWorkspaceModule } from "./modules/workspace/index.js";
 import { redisConnection } from "./redis.js";
 import { createHealthRoutes } from "./routes/health.routes.js";
 
-export function createRuntime() {
+export function createRuntime({
+  revalidator = createNuxtContentRevalidator({ url: NUXT_REVALIDATE_URL, secret: REVALIDATE_SECRET }),
+} = {}) {
   const blacklist = createRedisTokenBlacklist(redisConnection);
   const loginAttempts = createRedisLoginAttemptTracker(redisConnection);
   // 限流计数走 Redis：内存 store 在多实例下会让实际阈值变成配置值 × 实例数。
@@ -42,7 +44,7 @@ export function createRuntime() {
   const requireAdmin = createRequireRole(user.findRole)("admin");
   const content = createContentModule(
     createSequelizeContentRepository(database.models.NewsArticle),
-    createNuxtContentRevalidator({ url: NUXT_REVALIDATE_URL, secret: REVALIDATE_SECRET }),
+    revalidator,
     auth.authMiddleware,
     requireAdmin,
   );
@@ -58,7 +60,8 @@ export function createRuntime() {
   const app = createApp({
     healthRoutes: createHealthRoutes(database, redisConnection),
     metricsRoutes: metrics.routes,
-    apiRoutes: [auth.routes, content.routes, user.routes, workspace.routes, document.routes, uploadRoutes],
+    documentRoutes: document.routes,
+    apiRoutes: [auth.routes, content.routes, user.routes, workspace.routes, uploadRoutes],
     fileStorage: localFileStorage,
     globalRateLimit,
     staticRateLimit,

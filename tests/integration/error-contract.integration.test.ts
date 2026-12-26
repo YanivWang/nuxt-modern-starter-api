@@ -19,7 +19,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { logger } from "../../src/utils/logger.js";
 
 import {
   createTestRuntime,
@@ -29,7 +30,6 @@ import {
   stopTestServer,
 } from "./support/test-runtime.js";
 import { generateOpenApiSpec } from "../../src/openapi.js";
-import { projectRoot } from "../../src/utils/projectRoot.js";
 import { errorEnvelopeSchema } from "../../src/shared/http/api-envelope.js";
 import { LARGE_UPLOAD_CHUNKS_ROOT } from "../../src/infrastructure/storage/local-large-upload.adapter.js";
 
@@ -46,15 +46,6 @@ const ENDPOINT_SPECIFIC = ["401", "403", "404", "409", "410"];
 
 /** 已经用真实请求触发过的 `${endpoint} ${status}`。 */
 const provoked = new Set<string>();
-
-/**
- * 大文件用例留下的落盘产物，afterAll 逐个删除。
- *
- * 一次 init 会写两处：.data/large-upload-chunks 下的分片目录，和 .data 下的会话文件。
- * 这里的用例大多故意停在错误分支上，走不到 merge/abort（那两个才会自己清理），
- * 所以两处都必须显式登记 —— 只删目录的话，.data 会随着每轮测试单调增长。
- */
-const createdPaths: string[] = [];
 
 const UNKNOWN_UUID = "00000000-0000-4000-8000-000000000000";
 const CHUNK_SIZE = 1024 * 1024;
@@ -131,14 +122,6 @@ async function initUpload(accessToken: string, chunkTotal = 1) {
     .expect(200);
 
   const uploadId = response.body.data.uploadId as string;
-  createdPaths.push(
-    path.join(LARGE_UPLOAD_CHUNKS_ROOT, fileMd5),
-    path.join(projectRoot, ".data", "large-upload-sessions", `${uploadId}.json`),
-    // 后两处只有走到 merge 才会产生；一并登记，免得将来补了 merge 用例又漏掉
-    path.join(projectRoot, ".data", "large-upload-done", `${uploadId}.json`),
-    path.join(projectRoot, ".data", "large-upload-hash-index", `${fileMd5}.json`),
-  );
-
   return { uploadId, fileMd5, content };
 }
 
@@ -163,11 +146,32 @@ describe("API error contract", () => {
     await UserRefreshToken.destroy({ where: {} }).catch(() => {});
     await UserProfile.destroy({ where: {} }).catch(() => {});
     await User.destroy({ where: {} }).catch(() => {});
-    for (const target of createdPaths) {
-      await fs.rm(target, { recursive: true, force: true }).catch(() => {});
-    }
     await stopTestServer(server);
     await runtime.disconnect();
+  });
+
+  it("returns declared client errors for invalid JSON and oversized ordinary bodies", async () => {
+    const post = () => request(server).post("/api/v1/register").type("json");
+    const warn = vi.spyOn(logger, "warn");
+    try {
+      expectDeclaredError(
+        "POST /api/v1/register",
+        400,
+        await post().set("X-Request-Id", "invalid-json").send('{"username":"private-marker",'),
+      );
+      expectDeclaredError("POST /api/v1/register", 413, await post().send({ username: "a".repeat(1100000) }));
+      expect(warn).toHaveBeenCalledWith(
+        "request_client_error",
+        expect.objectContaining({
+          requestId: "invalid-json",
+          statusCode: 400,
+          error: expect.objectContaining({ type: "entity.parse.failed" }),
+        }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("private-marker");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("returns 401 on every endpoint that declares bearer auth", async () => {

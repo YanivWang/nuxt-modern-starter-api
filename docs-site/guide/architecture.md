@@ -54,7 +54,7 @@ src/
 `server.ts` 调用 `createRuntime()`，随后执行：
 
 1. `database.connect()`：连接 MySQL；开发和测试环境追 pending migrations。
-2. `redisConnection.connect()`：黑名单启用时连接 Redis。
+2. `redisConnection.connect()`：配置 `REDIS_URL` 时连接 Redis。
 3. `localFileStorage.ensureRoot()`：确保当前 Adapter 的存储根目录存在。
 4. `runtime.app.listen()`：依赖就绪后才接收流量。
 
@@ -121,7 +121,7 @@ BAD_REQUEST / UNAUTHORIZED / FORBIDDEN / NOT_FOUND
 CONFLICT / GONE / INTERNAL
 ```
 
-`errorMiddleware` 是唯一把错误分类映射为 HTTP 状态码的地方。未知异常和 `INTERNAL` 不向客户端暴露内部信息；日志保留 requestId、路由模板和完整错误。
+`errorMiddleware` 是唯一把错误分类映射为 HTTP 状态码的地方。未知异常和 `INTERNAL` 不向客户端暴露内部信息；日志保留 requestId、路由模板、错误分类和有限栈帧。
 
 ## 事务边界
 

@@ -11,14 +11,15 @@ import type { AppDatabase } from "../../../src/db/index.js";
 function buildDatabase(document: unknown) {
   const transaction = { LOCK: { UPDATE: "UPDATE" } };
   const findOne = vi.fn().mockResolvedValue(document);
+  const findProject = vi.fn().mockResolvedValue({ id: "project-1" });
   const projectUpdate = vi.fn().mockResolvedValue([1]);
   const database = {
     sequelize: {
       transaction: async (callback: (value: typeof transaction) => Promise<unknown>) => callback(transaction),
     },
-    models: { Document: { findOne }, Project: { update: projectUpdate } },
+    models: { Document: { findOne }, Project: { findOne: findProject, update: projectUpdate } },
   } as unknown as AppDatabase;
-  return { database, transaction, findOne, projectUpdate };
+  return { database, transaction, findOne, findProject, projectUpdate };
 }
 
 function buildDocument() {
@@ -47,17 +48,32 @@ describe("document service", () => {
 
   it("takes a row lock and syncs the new title back to the project", async () => {
     const document = buildDocument();
-    const { database, transaction, findOne, projectUpdate } = buildDatabase(document);
+    const { database, transaction, findOne, findProject, projectUpdate } = buildDatabase(document);
 
     const dto = await createDocumentService(database).updateForUser(7, "doc-1", { title: "新标题" });
 
-    expect(findOne).toHaveBeenCalledWith(expect.objectContaining({ transaction, lock: "UPDATE" }));
+    expect(findProject).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "project-1", ownerId: 7 }, transaction, lock: "UPDATE" }),
+    );
+    expect(findOne).toHaveBeenNthCalledWith(2, {
+      where: { id: "doc-1", ownerId: 7, projectId: "project-1" },
+      transaction,
+      lock: "UPDATE",
+    });
+    expect(findProject.mock.invocationCallOrder[0]).toBeLessThan(findOne.mock.invocationCallOrder[1]);
     expect(document.update).toHaveBeenCalledWith({ title: "新标题", content: "旧内容" }, { transaction });
     expect(projectUpdate).toHaveBeenCalledWith(
       { title: "新标题" },
       { where: { id: "project-1", ownerId: 7 }, transaction },
     );
     expect(dto?.id).toBe("doc-1");
+  });
+
+  it("does not write when the project disappeared before it could be locked", async () => {
+    const { database, findProject, projectUpdate } = buildDatabase(buildDocument());
+    findProject.mockResolvedValueOnce(null);
+    expect(await createDocumentService(database).updateForUser(7, "doc-1", { title: "new" })).toBeNull();
+    expect(projectUpdate).not.toHaveBeenCalled();
   });
 
   it("keeps the existing values for fields the patch omits", async () => {

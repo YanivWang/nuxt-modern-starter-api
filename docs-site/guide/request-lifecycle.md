@@ -16,7 +16,9 @@
   -> httpRequestLogMiddleware
   -> globalRateLimitMiddleware（Redis 共享计数）
   -> compressionMiddleware
-  -> express.json / express.urlencoded
+  -> express.urlencoded
+  -> 文档路由（只有文档 PATCH 在认证后专门解析 JSON）
+  -> express.json
   -> runtime 注入的 user.routes
   -> createAuthMiddleware(verifier) 生成的 authMiddleware
   -> validate(getMeSchema)
@@ -57,7 +59,9 @@
 - `express.json({ limit: REQUEST_BODY_LIMIT })`
 - `express.urlencoded({ extended: false, limit: REQUEST_BODY_LIMIT })`
 
-multipart 上传请求不由 body parser 解析，而是由 multer 处理：
+保存文档的 PATCH 请求通过认证后使用独立的 JSON 解析器。解析失败返回 400，请求体过大返回 413。具体限制见[文档模块](../modules/document)。
+
+multipart 上传由 multer 处理。
 
 - 普通图片/头像：`createImageUploadMiddlewares(FileStorage)`
 - 大文件分片：`createLargeUploadChunkMiddleware(LargeUploadStorage)`
@@ -151,7 +155,7 @@ Express 4 默认不会自动捕获异步 controller 中 rejected Promise。
 - 图片类型守卫：multer `fileFilter` 抛出的「仅支持 jpeg…」错误直接原样返回 400。
 - `AppError`：按 BAD_REQUEST、UNAUTHORIZED、FORBIDDEN、NOT_FOUND、CONFLICT、GONE、INTERNAL 映射状态码；`expose: false` 的错误只返回统一文案。
 - Sequelize 未被业务 Service 转换的唯一键冲突：返回通用 `409 资源已存在`。
-- 未知错误：返回统一 500，详细错误只写日志。
+- 未知错误返回统一 500，日志只保留错误分类、代码和定位所需的栈帧。
 - 响应头已发送（例如静态文件或流式响应途中出错）：直接 `next(error)` 交给 Express 默认处理，不再改写响应。
 
 这套机制避免内部错误细节泄露给客户端。
@@ -217,13 +221,12 @@ Express 4 默认不会自动捕获异步 controller 中 rejected Promise。
 - userId
 - routePath
 - method
-- url
 - statusCode
 - durationMs
 - ip
 - userAgent
 
-`routePath` 使用路由模板，而不是原始 URL。这样日志不会因为不同的 `uploadId`、用户 ID 或查询参数产生过高基数。
+`routePath` 使用路由模板，未匹配到路由时省略。请求日志不记录完整 URL 或请求体。
 
 ## 404 处理
 

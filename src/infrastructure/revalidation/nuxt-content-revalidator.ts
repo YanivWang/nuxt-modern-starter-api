@@ -1,5 +1,5 @@
 /** 文件职责：通过 HTTP 调用 Nuxt revalidate 接口实现 ContentRevalidator Port。 */
-import { logger } from "../../utils/logger.js";
+import { logger, serializeError } from "../../utils/logger.js";
 
 import type { ContentRevalidator } from "../../modules/content/ports/content-revalidator.port.js";
 
@@ -18,15 +18,12 @@ export function createNuxtContentRevalidator(options: { url?: string; secret?: s
         headers: { "content-type": "application/json", "x-revalidate-secret": options.secret },
         body: JSON.stringify({ paths: uniquePaths }),
       });
+      await response.body?.cancel();
       if (!response.ok) {
-        logger.warn("revalidate_failed", {
-          status: response.status,
-          body: await response.text().catch(() => ""),
-          paths: uniquePaths,
-        });
+        logger.warn("revalidate_failed", { status: response.status });
       }
     } catch (error) {
-      logger.warn("revalidate_failed", { paths: uniquePaths, error });
+      logger.warn("revalidate_failed", { error: serializeError(error) });
     }
   }
 

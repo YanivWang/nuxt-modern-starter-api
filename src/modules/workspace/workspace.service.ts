@@ -2,6 +2,7 @@
  * 文件职责：工作台项目用例与 ProjectDto 映射。
  * 创建项目时在同一事务内保证个人 Workspace、Project、Document 一起就绪；查询一律按 ownerId 过滤。
  */
+import { readPageSnapshot } from "../../db/page-snapshot.js";
 import { PROJECT_ACCENTS } from "./workspace.contract.js";
 import { toDocumentDto } from "../document/index.js";
 
@@ -79,15 +80,21 @@ export function createWorkspaceService(database: AppDatabase) {
    * 列表接口一律分页：项目数会随使用时间单调增长，无上限的 findAll 迟早会拖垮响应与内存。
    */
   async function listForUser(userId: number, page: { limit: number; offset: number }): Promise<ProjectListResult> {
-    const { rows, count } = await Project.findAndCountAll({
-      where: { ownerId: userId },
-      include: documentInclude,
-      order: [["updatedAt", "DESC"]],
-      limit: page.limit,
-      offset: page.offset,
-      // include 了 hasOne 关联时 count 需要 distinct，否则 JOIN 会放大计数。
-      distinct: true,
-    });
+    const { rows, count } = await readPageSnapshot(database.sequelize, (transaction) =>
+      Project.findAndCountAll({
+        transaction,
+        where: { ownerId: userId },
+        include: documentInclude,
+        order: [
+          ["updatedAt", "DESC"],
+          ["id", "DESC"],
+        ],
+        limit: page.limit,
+        offset: page.offset,
+        // include 了 hasOne 关联时 count 需要 distinct，否则 JOIN 会放大计数。
+        distinct: true,
+      }),
+    );
     return {
       projects: rows.map(toProjectDto),
       pagination: {
@@ -111,7 +118,7 @@ export function createWorkspaceService(database: AppDatabase) {
     return database.sequelize.transaction(async (transaction) => {
       const project = await Project.findOne({
         where: { id: projectId, ownerId: userId },
-        include: documentInclude,
+        // 不在加锁查询里 JOIN 文档，确保两个写入口都按项目 → 文档的顺序取锁。
         transaction,
         lock: transaction.LOCK.UPDATE,
       });
@@ -123,9 +130,8 @@ export function createWorkspaceService(database: AppDatabase) {
         },
         { transaction },
       );
-      const { document } = project;
-      if (payload.title !== undefined && document) {
-        await Document.update({ title: payload.title }, { where: { id: document.id, ownerId: userId }, transaction });
+      if (payload.title !== undefined) {
+        await Document.update({ title: payload.title }, { where: { projectId, ownerId: userId }, transaction });
       }
       await project.reload({ include: documentInclude, transaction });
       return toProjectDto(project);

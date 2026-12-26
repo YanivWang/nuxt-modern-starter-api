@@ -6,7 +6,7 @@ import { LOGIN_LOCKOUT_SECONDS, LOGIN_MAX_FAILED_ATTEMPTS } from "../../env.js";
 import { logger } from "../../utils/logger.js";
 
 import type { LoginAttemptTracker } from "../../modules/auth/ports/login-attempt-tracker.port.js";
-import type { RedisConnection } from "../../redis.js";
+import { redisCommand, type RedisConnection } from "../../redis.js";
 
 const KEY_PREFIX = "login:failed:";
 
@@ -29,7 +29,7 @@ export function createRedisLoginAttemptTracker(connection: RedisConnection): Log
 
   return {
     async isLocked(username) {
-      const raw = await client.get(counterKey(username));
+      const raw = await redisCommand(client, () => client.get(counterKey(username)));
       return raw !== null && Number(raw) >= LOGIN_MAX_FAILED_ATTEMPTS;
     },
     async recordFailure(username) {
@@ -38,11 +38,13 @@ export function createRedisLoginAttemptTracker(connection: RedisConnection): Log
       // （部署滚动、OOM、崩溃都会），这个计数 key 就永远不会带上 TTL——该用户名从此被
       // 永久锁死，且没有任何东西会把它解开。那是一条零成本的账号级拒绝服务。
       // 每次失败都重置 TTL：持续攻击会持续延长锁定，而不是攻击者熬过固定窗口就重新开始。
-      const replies = await client.multi().incr(key).expire(key, LOGIN_LOCKOUT_SECONDS).exec();
+      const replies = await redisCommand(client, () =>
+        client.multi().incr(key).expire(key, LOGIN_LOCKOUT_SECONDS).exec(),
+      );
       return Number(replies[0]);
     },
     async reset(username) {
-      await client.del(counterKey(username));
+      await redisCommand(client, () => client.del(counterKey(username)));
     },
   };
 }

@@ -17,7 +17,6 @@ export function httpRequestLogMiddleware(req: Request, res: Response, next: Next
       userId: req.user?.id,
       routePath: expressRoutePath(req),
       method: req.method,
-      url: req.originalUrl,
       statusCode: res.statusCode,
       durationMs: Date.now() - startedAt,
       ip: req.ip,

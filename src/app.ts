@@ -26,6 +26,7 @@ export const API_VERSION_PREFIX = "/api/v1";
 export type AppDependencies = {
   healthRoutes: Router;
   metricsRoutes: Router;
+  documentRoutes: Router;
   apiRoutes: Router[];
   fileStorage: FileStorage;
   globalRateLimit: RequestHandler;
@@ -36,6 +37,7 @@ export type AppDependencies = {
 export function createApp({
   healthRoutes,
   metricsRoutes,
+  documentRoutes,
   apiRoutes,
   fileStorage,
   globalRateLimit,
@@ -72,8 +74,10 @@ export function createApp({
   app.use(metricsRoutes);
   app.use(globalRateLimit);
   app.use(compressionMiddleware);
-  app.use(express.json({ limit: REQUEST_BODY_LIMIT }));
   app.use(express.urlencoded({ extended: false, limit: REQUEST_BODY_LIMIT }));
+  // 文档保存走独立 JSON 解析器，先认证再接收大正文。其他 JSON 请求沿用全局上限。
+  app.use(API_VERSION_PREFIX, documentRoutes);
+  app.use(express.json({ limit: REQUEST_BODY_LIMIT }));
   setupSwagger(app);
   for (const routes of apiRoutes) {
     app.use(API_VERSION_PREFIX, routes);

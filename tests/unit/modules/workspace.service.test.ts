@@ -70,13 +70,24 @@ describe("workspace service", () => {
   it("passes limit and offset through to the query and reports pagination", async () => {
     const findAndCountAll = vi.fn().mockResolvedValue({ rows: [buildProject()], count: 42 });
     const database = {
+      sequelize: { transaction: (_: unknown, read: (t: unknown) => unknown) => read("snapshot") },
       models: { Project: { findAndCountAll }, Document: {}, Workspace: {} },
     } as unknown as AppDatabase;
 
     const result = await createWorkspaceService(database).listForUser(7, { limit: 20, offset: 20 });
 
     expect(findAndCountAll).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { ownerId: 7 }, limit: 20, offset: 20, distinct: true }),
+      expect.objectContaining({
+        where: { ownerId: 7 },
+        limit: 20,
+        offset: 20,
+        distinct: true,
+        transaction: "snapshot",
+        order: [
+          ["updatedAt", "DESC"],
+          ["id", "DESC"],
+        ],
+      }),
     );
     expect(result.pagination).toEqual({ total: 42, limit: 20, offset: 20, hasMore: true });
     expect(result.projects).toHaveLength(1);
@@ -85,6 +96,7 @@ describe("workspace service", () => {
   it("reports hasMore=false on the last page", async () => {
     const findAndCountAll = vi.fn().mockResolvedValue({ rows: [buildProject()], count: 21 });
     const database = {
+      sequelize: { transaction: (_: unknown, read: (t: unknown) => unknown) => read("snapshot") },
       models: { Project: { findAndCountAll }, Document: {}, Workspace: {} },
     } as unknown as AppDatabase;
 

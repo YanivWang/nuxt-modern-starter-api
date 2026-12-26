@@ -15,9 +15,24 @@ export function createDocumentService(database: AppDatabase) {
   }
 
   async function updateForUser(userId: number, documentId: string, payload: { title?: string; content?: string }) {
+    // 只用首次读取定位父项目。两个写入口一律先锁项目，再锁文档。
+    // 等锁期间项目可能被删除，必须在锁内重新核对归属和关联。
+    const reference = await Document.findOne({
+      where: { id: documentId, ownerId: userId },
+      attributes: ["projectId"],
+    });
+    if (!reference) return null;
+
     return database.sequelize.transaction(async (transaction) => {
+      const project = await Project.findOne({
+        where: { id: reference.projectId, ownerId: userId },
+        attributes: ["id"],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!project) return null;
       const document = await Document.findOne({
-        where: { id: documentId, ownerId: userId },
+        where: { id: documentId, ownerId: userId, projectId: project.id },
         transaction,
         lock: transaction.LOCK.UPDATE,
       });

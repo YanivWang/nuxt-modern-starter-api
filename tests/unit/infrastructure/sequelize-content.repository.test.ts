@@ -23,6 +23,12 @@ const article: NewsArticle = {
 /** 只实现 Adapter 真正用到的几个静态方法；其余交给类型断言。 */
 function fakeModel(overrides: Record<string, unknown> = {}) {
   return {
+    sequelize: {
+      transaction: (options: unknown, read: (t: unknown) => unknown) => {
+        expect(options).toEqual({ isolationLevel: "REPEATABLE READ", readOnly: true });
+        return read("snapshot");
+      },
+    },
     findAndCountAll: vi.fn(() => Promise.resolve({ rows: [], count: 0 })),
     findOne: vi.fn(() => Promise.resolve(null)),
     create: vi.fn(() => Promise.resolve({ ...article })),
@@ -41,14 +47,16 @@ describe("sequelize content repository", () => {
       order: [
         ["publishedAt", "DESC"],
         ["createdAt", "DESC"],
+        ["id", "DESC"],
       ],
+      transaction: "snapshot",
       limit: 20,
       offset: 40,
     });
   });
 
   it("returns the matching total alongside the page", async () => {
-    // total 必须来自同一次查询：先 count 再 findAll 会在两次查询之间被写入影响。
+    // 两条查询由同一个读事务提供一致快照。
     const findAndCountAll = vi.fn(() => Promise.resolve({ rows: [], count: 7 }));
     const page = await createSequelizeContentRepository(fakeModel({ findAndCountAll })).listNews({
       limit: 20,

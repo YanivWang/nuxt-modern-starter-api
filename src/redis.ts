@@ -8,53 +8,63 @@ import { createClient } from "redis";
 import { AUTH_TOKEN_BLACKLIST_ENABLED, REDIS_URL } from "./env.js";
 import { logger, serializeError } from "./utils/logger.js";
 
-const client = REDIS_URL ? createClient({ url: REDIS_URL }) : null;
+export const REDIS_COMMAND_TIMEOUT_MS = 1000;
+const client = REDIS_URL
+  ? createClient({
+      url: REDIS_URL,
+      disableOfflineQueue: true,
+      commandOptions: { timeout: REDIS_COMMAND_TIMEOUT_MS },
+      socket: { connectTimeout: 3000 },
+    })
+  : null;
 
 client?.on("error", (err) => {
   logger.error("redis_client_error", { error: serializeError(err) });
 });
 
-// 连接去重：connect() 会被进程启动流程和限流 store 各调用一次，并发调用不能触发两次 connect。
-let connecting: Promise<void> | null = null;
+// node-redis 的命令超时只覆盖待发送队列。已经发出但未收到回复的命令也要有等待上限。
+export async function redisCommand<T>(connection: NonNullable<typeof client>, execute: () => Promise<T>): Promise<T> {
+  if (!connection.isReady) throw new Error("Redis unavailable");
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      execute(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Redis command timed out")), REDIS_COMMAND_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
-/**
- * 建立连接，幂等且可并发调用。
- * 限流 store 在发出每条命令前都会调用它——客户端已就绪时这是一次 isOpen 判断，
- * 未就绪时则负责把连接补上，避免依赖调用方的初始化顺序。
- */
+// 只在启动时建立连接。请求期间由客户端自动重连，任何调用方都不等待重连。
+let connecting: Promise<void> | undefined;
+
 async function connect() {
   if (!client) {
-    // 无 Redis 时：已签发 access token 只能等自然过期，限流退化为单实例内存计数，/ready 把 Redis 标记为 disabled。
     logger.warn("redis_disabled", { reason: "REDIS_URL 未配置", blacklistEnabled: AUTH_TOKEN_BLACKLIST_ENABLED });
     return;
   }
-  if (client.isOpen) return;
+  if (connecting) return connecting;
+  if (client.isReady) return;
+  if (client.isOpen) throw new Error("Redis reconnecting");
 
-  connecting ??= (async () => {
-    await client.connect();
-    await client.ping();
-    logger.info("redis_connected");
-  })().catch((error: unknown) => {
-    // 失败的 promise 不能被缓存，否则一次启动期抖动会让后续所有重连都直接复用这个失败结果。
-    connecting = null;
-    throw error;
-  });
-
-  await connecting;
+  connecting = client
+    .connect()
+    .then(async () => {
+      await redisCommand(client, () => client.ping());
+      logger.info("redis_connected");
+    })
+    .finally(() => {
+      connecting = undefined;
+    });
+  return connecting;
 }
 
 async function disconnect() {
-  connecting = null;
-  if (!client) return;
-  if (!client.isOpen) return;
-
-  await client.quit();
+  if (client?.isOpen) client.destroy();
 }
 
-export const redisConnection = {
-  client,
-  connect,
-  disconnect,
-};
-
+export const redisConnection = { client, connect, disconnect };
 export type RedisConnection = typeof redisConnection;

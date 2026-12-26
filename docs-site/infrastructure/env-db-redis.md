@@ -82,7 +82,7 @@ cp .env.production.example .env.production
 
 开发环境示例（与 `nuxt-modern-starter` 联调）：
 
-```env
+```ini
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173
 NUXT_REVALIDATE_URL=http://localhost:3000/api/revalidate
 REVALIDATE_SECRET=dev_revalidate_secret_replace_with_random_string
@@ -173,7 +173,7 @@ new Sequelize(DB_NAME, DB_USER, DB_PWD, {
 })
 ```
 
-测试环境关闭 Sequelize SQL logging，避免测试输出过多。
+各环境均关闭 Sequelize SQL 日志，避免 SQL 和参数中的业务内容写入日志。
 
 数据库目录职责：
 
@@ -235,9 +235,10 @@ src/db/migrations/*.ts
 
 - `database.connect()` 只验证连接。
 - 不自动改表。
-- 部署前必须显式运行迁移。
+- 生产 Compose 在新 API 启动前，用同一镜像运行一次 `migrate` 服务，迁移失败会阻止启动。
+- 迁移记录统一用 `.js` 标识，兼容原先的 `.ts` 记录，回滚时同时处理两种名称。
 
-生产迁移命令：
+自行部署时，确认生产库就绪且可达后执行以下命令。`db:migrate:prod` 同时设置 `APP_ENV` 和 `NODE_ENV` 为 `production`，外部注入的连接配置仍优先。
 
 ```bash
 pnpm build
@@ -316,29 +317,11 @@ Redis 现在同时服务于三件事，因此它的启用条件是「有没有�
 
 `AUTH_TOKEN_BLACKLIST_ENABLED=false` 只关闭黑名单，另外两项能力在 `REDIS_URL` 存在时仍然工作。
 
-原先的创建逻辑：
+服务启动后，Redis 客户端在断线时自动重连。请求不进入离线队列，单条命令最多等待 1 秒。此限制只约束应用等待时间，已发出的写命令仍可能在 Redis 执行。
 
-```text
-true
-  -> createClient({ url: REDIS_URL })
-  -> connect()
-  -> ping()
+断连期间 `/ready` 返回 503，`/health` 仍返回 200。限流计数失败会记录错误并放行，公开内容仍可读取。依赖黑名单校验的请求不会绕过登录态检查。恢复连接后，限流器会重新加载缺失的脚本。
 
-false
-  -> redis = null
-  -> redisConnection.connect() 只写 warning，不连接
-```
-
-关闭 Redis 时：
-
-```text
-redisConnection.disconnect()
-  -> client.quit()
-```
-
-## Redis 当前只做什么
-
-只做 JWT 黑名单。
+## JWT 黑名单
 
 key 格式：
 
@@ -368,7 +351,6 @@ access token 剩余有效期
 - session 存储。
 - 分布式锁。
 - 大文件上传状态。
-- 限流存储。
 
 如果未来要扩展这些能力，建议先抽象新的 service，不要直接把所有 Redis 操作塞进 `redis.ts`。
 
@@ -391,7 +373,7 @@ access token 剩余有效期
 }
 ```
 
-如果关闭黑名单：
+如果没有配置 `REDIS_URL` 且关闭了黑名单，响应如下。
 
 ```json
 {

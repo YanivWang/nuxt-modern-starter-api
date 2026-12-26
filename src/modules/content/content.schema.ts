@@ -9,6 +9,7 @@ import {
   localizedBodySchema,
   localizedTextSchema,
   newsArticleSchema,
+  publishedAtSchema,
   slugValueSchema,
   supportedLocaleSchema as localeSchema,
 } from "./content.contract.js";
@@ -46,7 +47,7 @@ const patchNewsBodySchema = z
     title: localizedTextSchema.optional(),
     description: localizedTextSchema.optional(),
     body: localizedBodySchema.optional(),
-    publishedAt: z.string().trim().min(1, "发布时间不能为空").optional(),
+    publishedAt: publishedAtSchema.optional(),
   })
   .refine(
     (body) =>

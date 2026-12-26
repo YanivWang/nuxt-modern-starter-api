@@ -51,7 +51,7 @@ CORS_ORIGINS=https://app.example.com
 
 本地与 Nuxt 前端联调时，开发环境应包含前端 origin，例如：
 
-```env
+```ini
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 ```
 
@@ -147,9 +147,7 @@ bcrypt.hash(password, 10)
 
 ## 错误信息暴露边界
 
-项目使用与 HTTP 解耦的 `AppError`。业务层只声明 BAD_REQUEST、UNAUTHORIZED、FORBIDDEN、NOT_FOUND、CONFLICT、GONE、INTERNAL 分类；`errorMiddleware` 统一映射 HTTP 状态。INTERNAL 和未知异常只返回统一 500 文案，细节写日志。
-
-这样客户端能看到必要业务提示，但不会拿到内部堆栈和数据库错误。
+`errorMiddleware` 把 `AppError` 映射为 HTTP 状态。JSON 语法错误返回 400，超出请求字节上限返回 413，内部错误统一返回 500。结构化错误日志仅保留请求 ID、路由模板、错误分类、错误码和有限栈帧等定位信息，排除原始请求体、完整 URL、异常消息、SQL 和绑定参数。
 
 ## 日志
 
@@ -189,15 +187,9 @@ bcrypt.hash(password, 10)
 
 生产环境不会在 API 启动时自动执行迁移。
 
-迁移器位于 `src/db/migrator.ts`，生产构建后对应 `dist/db/migrator.js`；迁移文件来自 `src/db/migrations/` 编译后的 `dist/db/migrations/`。生产部署前应使用构建产物执行迁移，而不是依赖 API 启动时自动改表。
+使用 `pnpm docker:prod` 时，独立的 `migrate` 服务等待 MySQL 就绪，再用本次发布的 API 镜像运行 `node dist/migrate.js up`。失败时先检查迁移日志和数据库状态，修复后重试。
 
-部署流程应包含：
-
-```bash
-pnpm build
-pnpm db:migrate:prod
-pnpm docker:prod
-```
+自行部署时，在能连接目标数据库的环境执行 `pnpm build` 和 `pnpm db:migrate:prod`，确认成功后启动 API。源码和编译入口共用迁移记录，兼容已有 `.ts`、`.js` 文件名。
 
 不要在生产使用：
 

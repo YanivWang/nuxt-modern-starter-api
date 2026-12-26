@@ -106,7 +106,7 @@ Umzug 管理数据库迁移。迁移记录存放在数据库中，迁移文件�
 
 - 开发和测试环境连接数据库后自动执行 pending migrations。
 - 生产环境只验证连接，不自动改表。
-- 生产部署前必须显式执行 `pnpm db:migrate:prod`。
+- 生产 Compose 通过 `migrate` 服务执行迁移。自行部署时在目标数据库就绪后执行 `pnpm db:migrate:prod`。
 
 ## 认证与安全
 
@@ -123,8 +123,6 @@ access token 使用 JWT。它是短期凭证，包含：
 `jti` 用于登出黑名单。没有 `jti` 的 token 会被视为无效。
 
 ### Redis
-
-Redis 当前只用于 JWT 黑名单，不是通用缓存层。
 
 当用户登出时，服务把当前 access token 的 `jti` 写入 Redis，TTL 等于 token 剩余寿命。这样可以让无状态 JWT 在登出后立即失效。
 

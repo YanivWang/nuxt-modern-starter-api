@@ -12,7 +12,7 @@ import { createGlobalRateLimitMiddleware } from "../../../src/middlewares/rateLi
 
 import type { Store } from "express-rate-limit";
 
-/** 连接断开时 rate-limit-redis 的 sendCommand 就是这样 reject 的 */
+/** 模拟存储层直接拒绝命令。断连和已发出命令的超时另测。 */
 function brokenStore(): Store {
   return {
     increment: () => Promise.reject(new Error("Connection is closed.")),

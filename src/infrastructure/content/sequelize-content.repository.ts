@@ -5,6 +5,7 @@
  * 是随构建发布的站点配置而不是运营数据，建表只会多一份要同步的副本。
  * Port 是异步的，这里用已解析的 Promise 兑现签名。
  */
+import { readPageSnapshot } from "../../db/page-snapshot.js";
 import { pricingPageContent } from "../../modules/content/pricing.data.js";
 
 import type { NewsArticle } from "../../modules/content/content.contract.js";
@@ -18,6 +19,7 @@ type NewsArticleStatic = typeof NewsArticleModel;
 const LIST_ORDER = [
   ["publishedAt", "DESC"],
   ["createdAt", "DESC"],
+  ["id", "DESC"],
 ] as const;
 
 function toArticle(row: NewsArticleModel): NewsArticle {
@@ -37,13 +39,14 @@ function isUniqueConstraintError(error: unknown): error is UniqueConstraintError
 export function createSequelizeContentRepository(NewsArticle: NewsArticleStatic): ContentRepository {
   return {
     async listNews({ limit, offset }) {
-      // findAndCountAll 而不是先 count 再 findAll：两次独立查询之间表可能被写，
-      // 会算出与本页内容对不上的 total，进而让 hasMore 在最后一页出错。
-      const { rows, count } = await NewsArticle.findAndCountAll({
-        order: LIST_ORDER.map((entry) => [...entry]),
-        limit,
-        offset,
-      });
+      const { rows, count } = await readPageSnapshot(NewsArticle.sequelize, (transaction) =>
+        NewsArticle.findAndCountAll({
+          transaction,
+          order: LIST_ORDER.map((entry) => [...entry]),
+          limit,
+          offset,
+        }),
+      );
       return { articles: rows.map(toArticle), total: count };
     },
 

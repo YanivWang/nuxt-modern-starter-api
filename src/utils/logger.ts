@@ -14,26 +14,26 @@ const logDir = path.resolve(__dirname, "../../logs");
 
 const { combine, timestamp, errors, json, colorize, printf } = winston.format;
 
-/** JSON 序列化时 Error 的 message/stack 不可枚举会丢失，转成普通对象再记日志 */
-export function serializeError(value: unknown): unknown {
-  if (!(value instanceof Error)) {
-    return value;
-  }
+// 只保留错误分类、机器错误码与栈帧。message、stack 首行、SQL 和绑定值均可能含请求原文。
+export function serializeError(value: unknown, depth = 0): Record<string, unknown> {
+  if (!(value instanceof Error)) return { name: "NonError" };
   const err = value as Error & Record<string, unknown>;
-  const out: Record<string, unknown> = {
-    name: err.name,
-    message: err.message,
-    stack: err.stack,
-  };
-  for (const key of Object.keys(err)) {
-    if (Object.prototype.hasOwnProperty.call(out, key)) continue;
-    const v = err[key];
-    out[key] = v instanceof Error ? serializeError(v) : v;
+  const out: Record<string, unknown> = { name: err.name };
+  for (const key of ["code", "type", "errno", "sqlState", "statusCode"]) {
+    const field = err[key];
+    if (typeof field === "number" || (typeof field === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(field)))
+      out[key] = field;
   }
-  if ("cause" in err && err.cause !== undefined) {
-    const { cause } = err;
-    out.cause = cause instanceof Error ? serializeError(cause) : cause;
-  }
+  const heading = err.name + ": " + err.message;
+  const stack = err.stack?.startsWith(heading) ? err.stack.slice(heading.length) : undefined;
+  const frames = stack
+    ?.split("\n")
+    .filter((line) => /^\s+at .+:\d+:\d+\)?$/.test(line))
+    .slice(0, 8);
+  if (frames?.length) out.frames = frames;
+  // Sequelize 的原生错误保存在 parent 中。限制深度也防止异常链成环。
+  const cause = err.cause ?? err.parent;
+  if (cause instanceof Error && depth < 3) out.cause = serializeError(cause, depth + 1);
   return out;
 }
 

@@ -53,6 +53,16 @@ describe("redis env configuration", () => {
     ).rejects.toThrow();
   });
 
+  it("does not use the blacklist when Redis is configured only for rate limits", async () => {
+    await importFreshEnv({ AUTH_TOKEN_BLACKLIST_ENABLED: "false", REDIS_URL: "redis://127.0.0.1:6379/1" });
+    const { createRedisTokenBlacklist } = await import("../../src/infrastructure/auth/redis-token-blacklist.js");
+    const { redisConnection } = await import("../../src/redis.js");
+    expect(redisConnection.client).not.toBeNull();
+    const blacklist = createRedisTokenBlacklist(redisConnection);
+    await expect(blacklist.add("id", 10)).resolves.toBeUndefined();
+    expect(await blacklist.has("id")).toBe(false);
+  });
+
   it("makes jwt blacklist operations no-op when redis is disabled", async () => {
     await importFreshEnv({
       APP_ENV: "development",

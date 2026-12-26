@@ -5,10 +5,10 @@
  */
 import { RedisStore } from "rate-limit-redis";
 
+import { redisCommand, type RedisConnection } from "../../redis.js";
 import { logger } from "../../utils/logger.js";
 
-import type { RedisConnection } from "../../redis.js";
-import type { Store } from "express-rate-limit";
+import type { Options, Store } from "express-rate-limit";
 
 const KEY_PREFIX = "ratelimit:";
 
@@ -22,13 +22,38 @@ export function createRedisRateLimitStore(connection: RedisConnection, scope: st
     return undefined;
   }
 
-  return new RedisStore({
-    prefix: `${KEY_PREFIX}${scope}:`,
-    sendCommand: async (...args: string[]) => {
-      // rate-limit-redis 在中间件构造时就会发出 SCRIPT LOAD，而组合根构造中间件的时机
-      // 早于 runtime.connect()。这里先确保连接就绪，使 store 不依赖外部的初始化顺序。
-      await connection.connect();
-      return client.sendCommand(args);
+  // 中间件构造时 Redis 尚未连接。按需加载脚本，失败后允许下一次请求重新初始化。
+  const prefix = `${KEY_PREFIX}${scope}:`;
+  let config: Options;
+  let pending: Promise<RedisStore> | undefined;
+  const openStore = async () => {
+    const store = new RedisStore({
+      prefix,
+      sendCommand: (...args: string[]) => redisCommand(client, () => client.sendCommand(args)),
+    });
+    await store.init(config);
+    return store;
+  };
+
+  async function useStore<T>(run: (store: RedisStore) => Promise<T>) {
+    const current = (pending ??= openStore());
+    try {
+      return await run(await current);
+    } catch (error) {
+      // Redis 重启时脚本可能被清空。加载失败的 Promise 不能永久缓存。
+      if (pending === current) pending = undefined;
+      throw error;
+    }
+  }
+  return {
+    // express-rate-limit 用 prefix 区分同一请求的全局和认证计数。
+    prefix,
+    init(options) {
+      config = options;
     },
-  });
+    increment: (key) => useStore((store) => store.increment(key)),
+    get: (key) => useStore((store) => store.get(key)),
+    decrement: (key) => useStore((store) => store.decrement(key)),
+    resetKey: (key) => useStore((store) => store.resetKey(key)),
+  };
 }

@@ -2,16 +2,18 @@
  * 文件职责：创建带测试库名称硬保护的集成测试 Runtime，提供常驻 HTTP server 与 Redis 状态清理。
  */
 import { APP_ENV, DB_NAME, REDIS_URL } from "../../../src/env.js";
+import { createNuxtContentRevalidator } from "../../../src/infrastructure/revalidation/nuxt-content-revalidator.js";
 import { createRuntime } from "../../../src/runtime.js";
 
 import type { AppRuntime } from "../../../src/runtime.js";
 import type { Server } from "node:http";
 
-export function createTestRuntime() {
+// 测试默认不访问本机 Nuxt；回调用例显式配置测试地址并拦截 fetch。
+export function createTestRuntime(revalidation: { url?: string; secret?: string } = {}) {
   if (APP_ENV !== "test" || !/(^|[_-])test($|[_-])/i.test(DB_NAME)) {
     throw new Error(`拒绝运行集成测试：APP_ENV 必须为 test，且 DB_NAME 必须明确包含 test（当前 ${DB_NAME}）`);
   }
-  return createRuntime();
+  return createRuntime({ revalidator: createNuxtContentRevalidator(revalidation) });
 }
 
 /** 从 redis:// URL 解析逻辑库索引；未指定时 Redis 默认使用 0 号库。 */

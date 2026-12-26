@@ -11,7 +11,7 @@ import {
   type Sequelize,
 } from "sequelize";
 
-import type { SupportedLocale } from "./content.contract.js";
+import { NEWS_SLUG_LIMIT, NEWS_PUBLISHED_AT_LIMIT, type SupportedLocale } from "./content.contract.js";
 
 /** 与契约里的 NewsArticle 字段同形；模型只负责存取，不做 locale 折叠。 */
 export type LocalizedText = Record<SupportedLocale, string>;
@@ -40,7 +40,7 @@ export function defineNewsArticleModel(sequelize: Sequelize) {
         primaryKey: true,
       },
       slug: {
-        type: DataTypes.STRING(120),
+        type: DataTypes.STRING(NEWS_SLUG_LIMIT),
         allowNull: false,
       },
       title: {
@@ -57,7 +57,7 @@ export function defineNewsArticleModel(sequelize: Sequelize) {
       },
       // 见迁移 20260903100000：契约把 publishedAt 当不透明字符串，不能用日期类型。
       publishedAt: {
-        type: DataTypes.STRING(32),
+        type: DataTypes.STRING(NEWS_PUBLISHED_AT_LIMIT),
         allowNull: false,
       },
       createdAt: DataTypes.DATE,

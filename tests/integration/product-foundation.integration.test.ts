@@ -6,6 +6,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestRuntime, resetRedisState, startTestServer, stopTestServer } from "./support/test-runtime.js";
+import { DOCUMENT_CONTENT_LIMIT } from "../../src/modules/document/document.schema.js";
 
 import type { AppRuntime } from "../../src/runtime.js";
 import type { Server } from "node:http";
@@ -202,6 +203,55 @@ describe("product foundation API", () => {
     });
   });
 
+  it("saves multilingual content above the ordinary JSON limit and enforces the document contract", async () => {
+    const { accessToken } = await registerAndLogin();
+    const auth = { Authorization: "Bearer " + accessToken };
+    const created = await request(server).post("/api/v1/projects").set(auth).send({ title: "长文档" }).expect(201);
+    const url = "/api/v1/documents/" + String(created.body.data.document.id);
+    const content = "中".repeat(400_000) + "a".repeat(DOCUMENT_CONTENT_LIMIT - 400_000);
+    const saved = await request(server).patch(url).set(auth).send({ content }).expect(200);
+    expect(saved.body.data.document.content === content).toBe(true);
+    await request(server)
+      .patch(url)
+      .set(auth)
+      .send({ content: content + "字" })
+      .expect(400);
+    await request(server).patch(url).set(auth).type("json").send('{"title":').expect(400);
+    await request(server).patch(url).type("json").send('{"title":').expect(401);
+  });
+
+  it("serializes concurrent edits from the project and document endpoints", async () => {
+    const { accessToken } = await registerAndLogin();
+    const auth = { Authorization: "Bearer " + accessToken };
+    const created = await request(server).post("/api/v1/projects").set(auth).send({ title: "start" }).expect(201);
+    const projectId = created.body.data.project.id as string;
+    const documentId = created.body.data.document.id as string;
+    for (let round = 0; round < 10; round++) {
+      const titles = ["project-" + round, "document-" + round];
+      const content = "body-" + round;
+      // 交替验证改标题和只存正文，后者不能回写排队前的旧标题。
+      const body = round % 2 === 0 ? { title: titles[1], content } : { content };
+      await Promise.all([
+        request(server)
+          .patch("/api/v1/documents/" + documentId)
+          .set(auth)
+          .send(body)
+          .expect(200),
+        request(server)
+          .patch("/api/v1/projects/" + projectId)
+          .set(auth)
+          .send({ title: titles[0] })
+          .expect(200),
+      ]);
+      const { Project, Document } = runtime.database.models;
+      const project = await Project.findByPk(projectId);
+      const document = await Document.findByPk(documentId);
+      expect(round % 2 === 0 ? titles : [titles[0]]).toContain(project?.title);
+      expect(document?.title).toBe(project?.title);
+      expect(document?.content).toBe(content);
+    }
+  });
+
   it("prevents users from updating another user's project", async () => {
     const firstUser = await registerAndLogin();
     const secondUser = await registerAndLogin();
@@ -225,10 +275,20 @@ describe("product foundation API", () => {
     const { accessToken } = await registerAndLogin();
     const auth = { Authorization: `Bearer ${accessToken}` };
 
+    const createdIds: string[] = [];
     for (const title of ["p1", "p2", "p3"]) {
-      await request(server).post("/api/v1/projects").set(auth).send({ title }).expect(201);
+      const res = await request(server).post("/api/v1/projects").set(auth).send({ title }).expect(201);
+      createdIds.push(res.body.data.project.id as string);
     }
 
+    const { Project } = runtime.database.models;
+    const sameTime = new Date("2026-01-02T03:04:05Z");
+    // Model.update 会跳过只包含 updatedAt 的更新，直接给本用例的三条记录写入同一时间。
+    const where = { id: createdIds };
+    await runtime.database.sequelize.getQueryInterface().bulkUpdate("Projects", { updatedAt: sameTime }, where);
+    const rows = await Project.findAll({ where, attributes: ["id", "updatedAt"] });
+    expect(rows).toHaveLength(3);
+    expect(rows.every((row) => row.updatedAt.getTime() === sameTime.getTime())).toBe(true);
     const firstPage = await request(server).get("/api/v1/projects?limit=2&offset=0").set(auth).expect(200);
     expect(firstPage.body.data.projects).toHaveLength(2);
     expect(firstPage.body.data.pagination).toEqual({ total: 3, limit: 2, offset: 0, hasMore: true });
@@ -242,6 +302,12 @@ describe("product foundation API", () => {
       (project: { id: string }) => project.id,
     );
     expect(new Set(ids).size).toBe(3);
+    expect(ids).toEqual(
+      rows
+        .map((row) => row.id)
+        .sort()
+        .reverse(),
+    );
   });
 
   it("applies a default page size and rejects an oversized limit", async () => {

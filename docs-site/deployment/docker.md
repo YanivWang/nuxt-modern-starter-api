@@ -139,6 +139,7 @@ redis-cli -a "$REDIS_PASSWORD" ping
 `docker-compose.yaml` 的特点：
 
 - 项目名：`nuxt-modern-starter-api-prod`
+- MySQL 就绪后，`migrate` 使用 API 镜像在容器网络内执行迁移。成功退出后才会启动新 API，网关再等 API 的健康检查通过。
 - MySQL 数据持久化到 volume。
 - Redis 数据持久化到 volume。
 - `uploads` 持久化到 volume。
@@ -246,7 +247,7 @@ client_max_body_size 1100M
 
 不过实际分片接口单片最大 8MB（`large-upload.multer.ts` 与 `large-upload.schema.ts` 双重限制），单文件上限 1024MB 也是靠分片而不是单次请求达成的。这里设置较大主要是为了给未来扩展和普通大请求留余量。
 
-注意应用侧的 `REQUEST_BODY_LIMIT`（默认 `1mb`）只作用于 `express.json` / `express.urlencoded`，不限制 multipart 上传——文件大小由 multer 的 `limits.fileSize` 控制。
+普通 JSON 和表单使用 `REQUEST_BODY_LIMIT`（默认 1 MiB）。文档保存接口在认证后允许最多 60,001,984 字节的 JSON，以容纳正文转义。multipart 上传由 multer 的 `limits.fileSize` 限制。
 
 ## 部署流程建议
 
@@ -254,19 +255,8 @@ client_max_body_size 1100M
 
 1. 准备 `.env.production`。
 2. 替换所有密钥、密码和域名。
-3. 构建应用。
-4. 执行数据库迁移。
-5. 启动 Compose。
-6. 检查 `/health` 和 `/ready`。
-
-命令：
-
-```bash
-cp .env.production.example .env.production
-pnpm build
-pnpm db:migrate:prod
-pnpm docker:prod
-```
+3. 执行 `pnpm docker:prod`。该命令负责构建、迁移和启动，无需在宿主机连接容器内的 MySQL。
+4. 检查 `migrate` 退出码为 0，并验证 `/health` 和 `/ready`。
 
 停止：
 

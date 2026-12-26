@@ -33,7 +33,7 @@
     "db:migrate:undo": "node --import tsx src/migrate.ts down",
     "db:migrate:pending": "node --import tsx src/migrate.ts pending",
     "db:migrate:executed": "node --import tsx src/migrate.ts executed",
-    "db:migrate:prod": "node dist/migrate.js up",
+    "db:migrate:prod": "cross-env APP_ENV=production NODE_ENV=production node dist/migrate.js up",
     "db:drop-create": "node --import tsx scripts/reset-db.ts",
     "db:grant-admin": "node --import tsx scripts/grant-admin.ts",
     "docker:dev": "cross-env APP_ENV=development docker compose --env-file .env.development -f docker/docker-compose.base.yaml -f docker/docker-compose.dev.yaml up -d --build",

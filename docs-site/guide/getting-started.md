@@ -137,7 +137,7 @@ pnpm db:drop-create
 pnpm db:grant-admin <username>
 ```
 
-开发和测试环境启动时会自动执行 pending migrations。生产环境不会自动改表，需要部署时显式执行：
+开发和测试环境启动时会自动执行 pending migrations。生产 Compose 由独立的 `migrate` 服务完成迁移。自行部署时，确认目标数据库已就绪且可达后，在启动 API 之前执行以下命令。
 
 ```bash
 pnpm build

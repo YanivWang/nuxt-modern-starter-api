@@ -13,7 +13,7 @@ const sequelize = new Sequelize(DB_NAME, DB_USER, DB_PWD, {
   host: DB_HOST,
   port: DB_PORT,
   dialect: "mysql",
-  logging: APP_ENV === "test" ? false : undefined,
+  logging: false, // SQL 可能包含业务数据，异常通过结构化日志按字段记录。
 });
 
 const models = initModels(sequelize);

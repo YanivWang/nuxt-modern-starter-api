@@ -2,7 +2,7 @@
 import { Router } from "express";
 
 import type { AppDatabase } from "../db/index.js";
-import type { RedisConnection } from "../redis.js";
+import { redisCommand, type RedisConnection } from "../redis.js";
 
 export function createHealthRoutes(database: AppDatabase, redis: RedisConnection) {
   const router = Router();
@@ -19,9 +19,10 @@ export function createHealthRoutes(database: AppDatabase, redis: RedisConnection
     } catch {
       checks.mysql = "failed";
     }
-    if (redis.client) {
+    const { client } = redis;
+    if (client) {
       try {
-        await redis.client.ping();
+        await redisCommand(client, () => client.ping());
         checks.redis = "ok";
       } catch {
         checks.redis = "failed";

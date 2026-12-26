@@ -10,7 +10,7 @@ import path from "node:path";
 import { finished } from "node:stream/promises";
 
 import { absPathFromPublicUploadUrl, expectedPartSize, partFileName, safeFileBase } from "./large-upload.internals.js";
-import { localFileStorage } from "./local-file-storage.adapter.js";
+import { localFileStorage, storageRoot } from "./local-file-storage.adapter.js";
 import { UPLOAD_TEMP_RETENTION_HOURS } from "../../env.js";
 import {
   AppError,
@@ -21,7 +21,6 @@ import {
   internalError,
   notFound,
 } from "../../shared/errors/app-error.js";
-import { projectRoot } from "../../utils/projectRoot.js";
 
 import type { LargeUploadInitBody } from "../../modules/upload/large-upload.schema.js";
 import type {
@@ -43,7 +42,7 @@ export { partFileName } from "./large-upload.internals.js";
  * 它和会话、完成标记、秒传索引一样属于服务端私有状态，因此统一放在 .data 下
  * （生产 Compose 已为 .data 配置持久化卷）。
  */
-export const LARGE_UPLOAD_CHUNKS_ROOT = path.join(projectRoot, ".data", "large-upload-chunks");
+export const LARGE_UPLOAD_CHUNKS_ROOT = path.join(storageRoot, ".data", "large-upload-chunks");
 
 /**
  * 旧版本的分片暂存位置，保留仅供清理任务回收。
@@ -63,20 +62,14 @@ export const LARGE_FINAL_SEGMENT = "large";
  */
 const UPLOAD_TTL_MS = UPLOAD_TEMP_RETENTION_HOURS * 60 * 60 * 1000;
 
-/**
- * merging 状态的锁超时。
- *
- * merging 是用文件状态实现的互斥锁，而持锁进程可能在合并中途被杀掉。
- * 没有超时的话这把锁永远不会释放，该任务此后每次 merge/chunk 都只能拿到 409，
- * 直到整个任务过期——即「进程崩过一次，这个上传就废了」。
- */
+// 进程中断后仍保留的 merging 状态，超过恢复期限才允许接手。
 const MERGE_LOCK_TTL_MS = 30 * 60 * 1000;
 
 const FILE_MD5_RE = /^[a-f0-9]{32}$/;
 
 /** done marker 目录；写入与清理共用同一个来源，避免两处各拼一次路径。 */
 function doneMarkersDir(): string {
-  return path.join(projectRoot, ".data", "large-upload-done");
+  return path.join(storageRoot, ".data", "large-upload-done");
 }
 
 // done marker 独立于分片目录：合并完成并清理临时目录后，重复查询/合并仍能返回已完成结果。
@@ -86,7 +79,7 @@ function doneMarkerPath(uploadId: string): string {
 
 // session 只保存 uploadId → fileMd5 映射，供 multer 的同步 destination 回调定位分片目录。
 function sessionsDir(): string {
-  return path.join(projectRoot, ".data", "large-upload-sessions");
+  return path.join(storageRoot, ".data", "large-upload-sessions");
 }
 
 function sessionPath(uploadId: string): string {
@@ -127,11 +120,12 @@ export function syncResolveLargeUploadChunkDir(uploadId: string, userId: number)
   const fileMd5 = readSessionFileMd5(uploadId);
   const dir = tempBaseDir(fileMd5, uploadId);
   assertChunkWritable(readMetaSyncAt(dir), userId);
+  if (activeMerges.has(mergeKey(uploadId, userId))) throw conflict("正在合并中，请稍后重试");
   return dir;
 }
 
 function hashIndexDir(): string {
-  return path.join(projectRoot, ".data", "large-upload-hash-index");
+  return path.join(storageRoot, ".data", "large-upload-hash-index");
 }
 
 function hashIndexPath(md5: string): string {
@@ -244,7 +238,7 @@ async function readGlobalHashRecord(md5: string): Promise<GlobalHashRecord | nul
 
 async function writeGlobalHashRecord(md5: string, rec: GlobalHashRecord): Promise<void> {
   await fs.mkdir(hashIndexDir(), { recursive: true });
-  await fs.writeFile(hashIndexPath(md5), JSON.stringify(rec, null, 2), "utf8");
+  await writeJsonAtomically(hashIndexPath(md5), rec);
 }
 
 async function deleteGlobalHashRecord(md5: string): Promise<void> {
@@ -262,8 +256,20 @@ async function globalHashRecordPointsToLiveFile(rec: GlobalHashRecord): Promise<
   }
 }
 
+// 读状态时始终看到完整 JSON，避免并发读取半写入的合并状态或完成标记。
+async function writeJsonAtomically(target: string, value: object): Promise<void> {
+  const staging = target + "." + randomUUID();
+  try {
+    await fs.writeFile(staging, JSON.stringify(value), "utf8");
+    await fs.rename(staging, target);
+  } catch (error) {
+    await fs.unlink(staging).catch(() => {});
+    throw error;
+  }
+}
+
 async function writeMetaAt(baseDir: string, meta: LargeUploadMeta): Promise<void> {
-  await fs.writeFile(metaPathAt(baseDir), JSON.stringify(meta, null, 2), "utf8");
+  await writeJsonAtomically(metaPathAt(baseDir), meta);
 }
 
 /** 越界下标在此转换为 400；纯计算逻辑见 large-upload.internals.ts。 */
@@ -367,40 +373,46 @@ export async function initLargeUpload(body: LargeUploadInitBody, userId: number)
   return { instant: false, uploadId, chunkTotal, expiresAt };
 }
 
-// 显式标注返回类型（而不是让 TS 推断）：推断出的类型只会比契约更宽，
-// 多返回的字段既不在 Port 里也不在 OpenAPI 里，却已经被客户端看到。
-export async function getLargeUploadStatus(uploadId: string, userId: number): Promise<LargeUploadStatus> {
-  const markerFile = doneMarkerPath(uploadId);
-  try {
-    // 合并完成后临时目录会被删除，status 必须先看 done marker 才能支持客户端轮询/刷新后的幂等查询。
-    const raw = await fs.readFile(markerFile, "utf8");
-    const rec = JSON.parse(raw) as { userId: number; url: string; chunkTotal?: number };
-    if (rec.userId === userId && typeof rec.url === "string") {
-      return {
-        status: "done" as const,
-        chunkTotal: rec.chunkTotal ?? 0,
-        receivedIndices: [] as number[],
-        publicUrl: rec.url,
-      };
-    }
-  } catch {
-    /* ignore */
-  }
+type CompletedUpload = { url: string; chunkTotal: number };
 
-  const meta = await readMeta(uploadId);
-  if (meta.userId !== userId) {
-    throw forbidden("无权访问该上传任务");
+async function readCompletion(uploadId: string, userId: number): Promise<CompletedUpload | undefined> {
+  let raw: string;
+  try {
+    raw = await fs.readFile(doneMarkerPath(uploadId), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
   }
+  const rec = JSON.parse(raw) as { userId: number; url: string; chunkTotal?: number };
+  if (rec.userId !== userId) throw forbidden("无权访问该上传任务");
+  if (typeof rec.url !== "string") throw internalError("上传完成标记损坏");
+  return { url: rec.url, chunkTotal: rec.chunkTotal ?? 0 };
+}
+
+// 状态查询与合并重试共用完成标记。读取期间若分片目录刚被清理，再查一次标记。
+async function readOwnedUpload(uploadId: string, userId: number): Promise<LargeUploadMeta | CompletedUpload> {
+  const completed = await readCompletion(uploadId, userId);
+  if (completed) return completed;
+  let meta: LargeUploadMeta;
+  try {
+    meta = await readMeta(uploadId);
+  } catch (error) {
+    if (error instanceof AppError && error.code === "NOT_FOUND") {
+      const result = await readCompletion(uploadId, userId);
+      if (result) return result;
+    }
+    throw error;
+  }
+  if (meta.userId !== userId) throw forbidden("无权访问该上传任务");
+  if (meta.status === "done" && meta.publicUrl) return { url: meta.publicUrl, chunkTotal: meta.chunkTotal };
   assertNotExpired(meta);
-  if (meta.status === "done" && meta.publicUrl) {
-    return {
-      status: meta.status,
-      chunkTotal: meta.chunkTotal,
-      receivedIndices: [] as number[],
-      publicUrl: meta.publicUrl,
-    };
-  }
-  const dir = await resolveTempDir(uploadId);
+  return meta;
+}
+
+export async function getLargeUploadStatus(uploadId: string, userId: number): Promise<LargeUploadStatus> {
+  const meta = await readOwnedUpload(uploadId, userId);
+  if ("url" in meta) return { status: "done", chunkTotal: meta.chunkTotal, receivedIndices: [], publicUrl: meta.url };
+  const dir = tempBaseDir(normalizeFileMd5(meta.fileMd5), uploadId);
   const receivedIndices = await listValidReceivedPartIndices(meta, dir);
 
   return {
@@ -455,46 +467,30 @@ export async function finalizeChunkWrite(
   }
 }
 
+// 先登记任务再异步读取状态，防止后到的请求使用已过时的 meta。按用户隔离，
+// 未通过归属校验的调用不能复用所有者的结果，也不能阻止所有者正常合并。
+const activeMerges = new Map<string, Promise<LargeUploadMergeResult>>();
+const mergeKey = (uploadId: string, userId: number) => String(userId) + ":" + uploadId;
+
 export async function mergeLargeUpload(uploadId: string, userId: number): Promise<LargeUploadMergeResult> {
+  const key = mergeKey(uploadId, userId);
+  const active = activeMerges.get(key);
+  if (active) return { url: (await active).url, merged: false };
+  const result = mergeOnce(uploadId, userId);
+  activeMerges.set(key, result);
+  try {
+    return await result;
+  } finally {
+    activeMerges.delete(key);
+  }
+}
+
+async function mergeOnce(uploadId: string, userId: number): Promise<LargeUploadMergeResult> {
+  const meta = await readOwnedUpload(uploadId, userId);
+  if ("url" in meta) return { url: meta.url, merged: false };
   const markerFile = doneMarkerPath(uploadId);
-  try {
-    // merge 可能因网络重试重复提交；已完成任务直接返回旧 URL，不再触碰已清理的临时分片。
-    const raw = await fs.readFile(markerFile, "utf8");
-    const rec = JSON.parse(raw) as { userId: number; url: string };
-    if (rec.userId === userId && typeof rec.url === "string") {
-      return { url: rec.url, merged: false };
-    }
-  } catch {
-    /* ignore */
-  }
-
-  let meta: LargeUploadMeta;
-  try {
-    meta = await readMeta(uploadId);
-  } catch (err) {
-    try {
-      // readMeta 与清理临时目录存在时间窗口，再读一次 marker 覆盖“刚合并完成”的竞争态。
-      const raw = await fs.readFile(markerFile, "utf8");
-      const rec = JSON.parse(raw) as { userId: number; url: string };
-      if (rec.userId === userId && typeof rec.url === "string") {
-        return { url: rec.url, merged: false };
-      }
-    } catch {
-      /* ignore */
-    }
-    throw err;
-  }
-
-  if (meta.userId !== userId) {
-    throw forbidden("无权访问该上传任务");
-  }
-  if (meta.status === "done" && meta.publicUrl) {
-    return { url: meta.publicUrl, merged: false };
-  }
-  assertNotExpired(meta);
-
   if (meta.status === "merging" && !mergeLockExpired(meta)) {
-    // 本地文件实现没有分布式锁；merging 状态用于阻止同一 uploadId 的并发合并。
+    // 进程重启后内存中的任务表已清空，此时仍需遵守磁盘上的合并期限。
     // 超过 MERGE_LOCK_TTL_MS 仍停在 merging，说明上一个持锁进程没能走完，允许重新合并。
     throw conflict("正在合并中，请稍后重试");
   }
@@ -583,7 +579,7 @@ export async function mergeLargeUpload(uploadId: string, userId: number): Promis
   meta.publicUrl = publicUrl;
   await fs.mkdir(doneMarkersDir(), { recursive: true });
   // 临时目录随后会被清理，因此把完成状态写入 marker，支持客户端重试 merge/status 的幂等返回。
-  await fs.writeFile(markerFile, JSON.stringify({ userId, url: publicUrl, chunkTotal: meta.chunkTotal }), "utf8");
+  await writeJsonAtomically(markerFile, { userId, url: publicUrl, chunkTotal: meta.chunkTotal });
 
   const existing = await readGlobalHashRecord(meta.fileMd5);
   const firstUploaderUserId = existing?.firstUploaderUserId ?? userId;

@@ -12,11 +12,12 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { localFileStorage } from "../../../src/infrastructure/storage/local-file-storage.adapter.js";
+import { localFileStorage, storageRoot } from "../../../src/infrastructure/storage/local-file-storage.adapter.js";
 import {
   LARGE_UPLOAD_CHUNKS_ROOT,
   abortLargeUpload,
   finalizeChunkWrite,
+  getLargeUploadStatus,
   initLargeUpload,
   mergeLargeUpload,
   partFileName,
@@ -48,9 +49,9 @@ async function newUpload(chunkTotal = 1) {
 
   created.push(
     path.join(LARGE_UPLOAD_CHUNKS_ROOT, fileMd5),
-    path.join(projectRoot, ".data", "large-upload-sessions", `${result.uploadId}.json`),
-    path.join(projectRoot, ".data", "large-upload-done", `${result.uploadId}.json`),
-    path.join(projectRoot, ".data", "large-upload-hash-index", `${fileMd5}.json`),
+    path.join(storageRoot, ".data", "large-upload-sessions", `${result.uploadId}.json`),
+    path.join(storageRoot, ".data", "large-upload-done", `${result.uploadId}.json`),
+    path.join(storageRoot, ".data", "large-upload-hash-index", `${fileMd5}.json`),
   );
 
   return { uploadId: result.uploadId, fileMd5, content };
@@ -91,6 +92,37 @@ describe("local large upload adapter", () => {
     for (const target of created.splice(0)) {
       await fs.rm(target, { recursive: true, force: true }).catch(() => {});
     }
+  });
+
+  it("isolates the complete storage tree from the working copy", () => {
+    expect(storageRoot).not.toBe(projectRoot);
+    expect(localFileStorage.root).toBe(path.join(storageRoot, "uploads"));
+    expect(LARGE_UPLOAD_CHUNKS_ROOT).toBe(path.join(storageRoot, ".data", "large-upload-chunks"));
+  });
+
+  it("publishes one file for concurrent merges and releases the lock after a rejected attempt", async () => {
+    const { uploadId, content } = await newUpload();
+    await expect(mergeLargeUpload(uploadId, OWNER)).rejects.toMatchObject({ code: "CONFLICT" });
+    await putChunk(uploadId, 0, OWNER, content);
+    const before = await fs.readdir(localFileStorage.root, { recursive: true }).catch(() => [] as string[]);
+    const first = mergeLargeUpload(uploadId, OWNER);
+    const retry = mergeLargeUpload(uploadId, OWNER);
+    expect(() => syncResolveLargeUploadChunkDir(uploadId, OWNER)).toThrow(/正在合并/);
+    await expect(mergeLargeUpload(uploadId, INTRUDER)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const [published, replayed] = (await Promise.all([first, retry])).sort(
+      (a, b) => Number(b.merged) - Number(a.merged),
+    );
+    expect(published.merged).toBe(true);
+    expect(replayed).toEqual({ url: published.url, merged: false });
+    await expect(getLargeUploadStatus(uploadId, OWNER)).resolves.toMatchObject({
+      status: "done",
+      publicUrl: published.url,
+    });
+    await expect(getLargeUploadStatus(uploadId, INTRUDER)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const after = await fs.readdir(localFileStorage.root, { recursive: true });
+    const name = published.url.slice("/uploads/".length);
+    expect(after.filter((item) => item.endsWith(".bin") && !before.includes(item))).toEqual([name]);
+    created.push(path.join(localFileStorage.root, name));
   });
 
   it("keeps the chunk staging area out of the publicly served uploads root", () => {
@@ -203,7 +235,7 @@ describe("local large upload adapter", () => {
     const merged = await mergeLargeUpload(uploadId, OWNER);
     created.push(path.join(localFileStorage.root, ...merged.url.split("/uploads/")[1].split("/")));
 
-    const marker = path.join(projectRoot, ".data", "large-upload-done", `${uploadId}.json`);
+    const marker = path.join(storageRoot, ".data", "large-upload-done", `${uploadId}.json`);
     await expect(exists(marker)).resolves.toBe(true);
 
     // 把标记的 mtime 推回保留期之前，模拟一次早已完成的上传
@@ -216,7 +248,7 @@ describe("local large upload adapter", () => {
     await expect(exists(marker)).resolves.toBe(false);
 
     // 秒传索引不受保留期约束（它指向的是已发布的文件），这里顺带确认没被误删
-    await expect(exists(path.join(projectRoot, ".data", "large-upload-hash-index", `${fileMd5}.json`))).resolves.toBe(
+    await expect(exists(path.join(storageRoot, ".data", "large-upload-hash-index", `${fileMd5}.json`))).resolves.toBe(
       true,
     );
   });
@@ -230,7 +262,7 @@ describe("local large upload adapter", () => {
 
     await purgeStaleLargeUploads(24);
 
-    const marker = path.join(projectRoot, ".data", "large-upload-done", `${uploadId}.json`);
+    const marker = path.join(storageRoot, ".data", "large-upload-done", `${uploadId}.json`);
     await expect(exists(marker)).resolves.toBe(true);
   });
 
@@ -241,6 +273,6 @@ describe("local large upload adapter", () => {
     await abortLargeUpload(uploadId, OWNER);
 
     expect(await exists(path.join(LARGE_UPLOAD_CHUNKS_ROOT, fileMd5, uploadId))).toBe(false);
-    expect(await exists(path.join(projectRoot, ".data", "large-upload-sessions", `${uploadId}.json`))).toBe(false);
+    expect(await exists(path.join(storageRoot, ".data", "large-upload-sessions", `${uploadId}.json`))).toBe(false);
   });
 });

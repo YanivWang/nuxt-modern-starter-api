@@ -240,6 +240,7 @@ components:
         slug:
           type: string
           minLength: 1
+          maxLength: 120
           pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
         title:
           type: object
@@ -289,6 +290,7 @@ components:
         publishedAt:
           type: string
           minLength: 1
+          maxLength: 32
       required:
         - slug
         - title
@@ -974,7 +976,7 @@ paths:
       summary: 就绪探针
       responses:
         "200":
-          description: 依赖就绪；关闭黑名单时 redis 为 disabled
+          description: 依赖就绪，未配置 Redis 地址时 redis 为 disabled
           content:
             application/json:
               schema:
@@ -1022,6 +1024,12 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: 与现有资源状态冲突
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
           content:
             application/json:
               schema:
@@ -1079,6 +1087,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "429":
           description: 触发限流或账号锁定
           content:
@@ -1131,6 +1145,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "429":
           description: 触发限流或账号锁定
           content:
@@ -1175,6 +1195,12 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "401":
           description: 未登录、登录已过期或凭证无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
           content:
             application/json:
               schema:
@@ -1362,6 +1388,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "429":
           description: 触发限流或账号锁定
           content:
@@ -1447,6 +1479,7 @@ paths:
                 slug:
                   type: string
                   minLength: 1
+                  maxLength: 120
                   pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
                 title:
                   type: object
@@ -1493,6 +1526,7 @@ paths:
                 publishedAt:
                   type: string
                   minLength: 1
+                  maxLength: 32
               required:
                 - slug
                 - title
@@ -1526,6 +1560,12 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: 与现有资源状态冲突
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
           content:
             application/json:
               schema:
@@ -1593,6 +1633,7 @@ paths:
           schema:
             type: string
             minLength: 1
+            maxLength: 120
             pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
         - name: locale
           in: query
@@ -1646,6 +1687,7 @@ paths:
           schema:
             type: string
             minLength: 1
+            maxLength: 120
             pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
       requestBody:
         required: true
@@ -1699,6 +1741,7 @@ paths:
                 publishedAt:
                   type: string
                   minLength: 1
+                  maxLength: 32
       responses:
         "200":
           description: 更新新闻成功，回显未折叠的双语原文
@@ -1730,6 +1773,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "429":
           description: 触发限流或账号锁定
           content:
@@ -1755,6 +1804,7 @@ paths:
           schema:
             type: string
             minLength: 1
+            maxLength: 120
             pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
       responses:
         "200":
@@ -1897,6 +1947,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "429":
           description: 触发限流或账号锁定
           content:
@@ -2012,6 +2068,12 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "404":
           description: 资源不存在；也用于「存在但不属于当前用户」，不区分两者以免暴露他人资源是否存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
           content:
             application/json:
               schema:
@@ -2187,6 +2249,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "429":
           description: 触发限流或账号锁定
           content:
@@ -2357,6 +2425,12 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "401":
           description: 未登录、登录已过期或凭证无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: 请求体超过字节上限
           content:
             application/json:
               schema:

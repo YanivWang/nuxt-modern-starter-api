@@ -50,6 +50,11 @@ describe("openapi generation", () => {
       maxLength: 100,
     });
     expect(registerBody.required).toContain("password");
+    const news = expectProperties(expectJsonRequestSchema(spec.paths["/api/v1/content/news"].post));
+    const patch = expectProperties(expectJsonRequestSchema(spec.paths["/api/v1/content/news/{slug}"].patch));
+    expect(news.slug.maxLength).toBe(120);
+    expect(news.publishedAt.maxLength).toBe(32);
+    expect(patch.publishedAt.maxLength).toBe(32);
     expect(largeUploadProperties.fileMd5).toMatchObject({
       type: "string",
       minLength: 32,
@@ -133,6 +138,10 @@ describe("openapi generation", () => {
         // 例外必须写明理由：这条规则是启发式的，而契约只有在逐条对得上真实行为时才有意义。
         if (routePath.includes("{") && !declared.has("404") && !NO_NOT_FOUND.has(endpoint)) {
           missing.push(`${endpoint} 带路径参数却没声明 404`);
+        }
+
+        if (operation.requestBody?.content["application/json"] && !declared.has("413")) {
+          missing.push(`${endpoint} 没声明请求体超限`);
         }
 
         // 通用三件套：校验中间件、限流、兜底

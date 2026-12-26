@@ -73,7 +73,7 @@ src/modules/workspace/
 }
 ```
 
-服务端使用 `findAndCountAll` 并开启 `distinct`——列表 include 了 `hasOne` 的 Document 关联，不加 `distinct` 时 JOIN 会放大 `count`。
+服务端按 `updatedAt DESC, id DESC` 排序，更新时间相同的项目用唯一 ID 确定顺序。`findAndCountAll` 使用 `distinct` 对项目计数。总数与本页数据在同一 `REPEATABLE READ` 只读事务内查询，快照仅覆盖当前请求。
 
 > 该接口此前返回全量列表。项目数会随使用时间单调增长，无上限的查询迟早会拖垮响应与内存，因此改为强制分页。**前端需要读取 `data.projects` 并按 `pagination` 翻页。**
 

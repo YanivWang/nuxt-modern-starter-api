@@ -252,7 +252,7 @@ function schemaRef(name: string): OpenApiSchema {
 }
 
 /** 端点在通用错误之外还会返回的状态码，与 middlewares/error.middleware.ts 的映射一一对应。 */
-type ExtraErrorStatus = "401" | "403" | "404" | "409" | "410";
+type ExtraErrorStatus = "401" | "403" | "404" | "409" | "410" | "413";
 
 const ERROR_DESCRIPTIONS: Record<string, string> = {
   "400": "请求参数错误",
@@ -261,6 +261,7 @@ const ERROR_DESCRIPTIONS: Record<string, string> = {
   "404": "资源不存在；也用于「存在但不属于当前用户」，不区分两者以免暴露他人资源是否存在",
   "409": "与现有资源状态冲突",
   "410": "上传任务已过期",
+  "413": "请求体超过字节上限",
   "429": "触发限流或账号锁定",
   "500": "服务器内部错误",
 };
@@ -406,7 +407,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           tags: ["探针"],
           summary: "就绪探针",
           responses: {
-            "200": jsonResponse("依赖就绪；关闭黑名单时 redis 为 disabled", schemaRef("ReadyBody")),
+            "200": jsonResponse("依赖就绪，未配置 Redis 地址时 redis 为 disabled", schemaRef("ReadyBody")),
             "503": jsonResponse("依赖不可用", schemaRef("ReadyBody")),
           },
         },
@@ -416,7 +417,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           tags: ["认证"],
           summary: "注册用户",
           requestBody: jsonRequestBody(registerSchema.shape.body),
-          responses: ok("注册成功；不自动登录，data 为 null", "NullDataBody", { errors: ["409"] }),
+          responses: ok("注册成功；不自动登录，data 为 null", "NullDataBody", { errors: ["409", "413"] }),
         },
       },
       "/api/v1/login": {
@@ -425,7 +426,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           summary: "用户登录",
           requestBody: jsonRequestBody(loginSchema.shape.body),
           responses: ok("登录成功，返回 accessToken、refreshToken，并写入 httpOnly cookie", "AuthTokenPairBody", {
-            errors: ["401"],
+            errors: ["401", "413"],
           }),
         },
       },
@@ -436,7 +437,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           requestBody: jsonRequestBody(refreshSchema.shape.body),
           responses: ok("刷新成功，返回新的 accessToken、refreshToken，并写入 httpOnly cookie", "AuthTokenPairBody", {
             // 403：refresh token 来自 cookie 时缺少或不匹配 X-CSRF-Token
-            errors: ["401", "403"],
+            errors: ["401", "403", "413"],
           }),
         },
       },
@@ -446,7 +447,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           summary: "退出登录",
           security: bearerAuth(),
           requestBody: jsonRequestBody(logoutSchema.shape.body),
-          responses: ok("退出登录成功，data 为 null", "NullDataBody", { errors: ["401"] }),
+          responses: ok("退出登录成功，data 为 null", "NullDataBody", { errors: ["401", "413"] }),
         },
       },
       "/api/v1/me": {
@@ -469,7 +470,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           summary: "更新当前用户扩展资料",
           security: bearerAuth(),
           requestBody: jsonRequestBody(patchMyProfileSchema.shape.body),
-          responses: ok("更新后的当前用户扩展资料", "UpdatedProfileBody", { errors: ["401"] }),
+          responses: ok("更新后的当前用户扩展资料", "UpdatedProfileBody", { errors: ["401", "413"] }),
         },
       },
       "/api/v1/content/news": {
@@ -494,7 +495,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           requestBody: jsonRequestBody(createNewsSchema.shape.body),
           responses: ok("创建新闻成功，回显未折叠的双语原文", "NewsSourceBody", {
             created: true,
-            errors: ["401", "403", "409"],
+            errors: ["401", "403", "409", "413"],
           }),
         },
       },
@@ -546,7 +547,9 @@ export function generateOpenApiSpec(): OpenApiSpec {
             },
           ],
           requestBody: jsonRequestBody(patchNewsSchema.shape.body),
-          responses: ok("更新新闻成功，回显未折叠的双语原文", "NewsSourceBody", { errors: ["401", "403", "404"] }),
+          responses: ok("更新新闻成功，回显未折叠的双语原文", "NewsSourceBody", {
+            errors: ["401", "403", "404", "413"],
+          }),
         },
         delete: {
           tags: ["公开内容"],
@@ -580,7 +583,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           requestBody: jsonRequestBody(createProjectSchema.shape.body),
           responses: ok("创建项目成功，同时返回同事务里初始化出的文档", "ProjectCreatedBody", {
             created: true,
-            errors: ["401"],
+            errors: ["401", "413"],
           }),
         },
       },
@@ -612,7 +615,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
             },
           ],
           requestBody: jsonRequestBody(patchProjectSchema.shape.body),
-          responses: ok("更新项目成功", "ProjectBody", { errors: ["401", "404"] }),
+          responses: ok("更新项目成功", "ProjectBody", { errors: ["401", "404", "413"] }),
         },
         delete: {
           tags: ["项目"],
@@ -657,7 +660,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
             },
           ],
           requestBody: jsonRequestBody(patchDocumentSchema.shape.body),
-          responses: ok("保存文档成功", "DocumentBody", { errors: ["401", "404"] }),
+          responses: ok("保存文档成功", "DocumentBody", { errors: ["401", "404", "413"] }),
         },
       },
       "/api/v1/uploads": {
@@ -690,7 +693,7 @@ export function generateOpenApiSpec(): OpenApiSpec {
           requestBody: jsonRequestBody(largeUploadInitSchema.shape.body),
           responses: ok("创建上传任务；MD5 命中时 instant 为 true 并直接返回 publicUrl", "LargeUploadInitResultBody", {
             // init 自身不做归属或状态校验，因此没有 403/404/409/410
-            errors: ["401"],
+            errors: ["401", "413"],
           }),
         },
       },

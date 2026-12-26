@@ -217,6 +217,8 @@ cross-env APP_ENV=test NODE_ENV=test vitest run --config vitest.integration.conf
 
 `tests/integration/support/test-runtime.ts` 会在连接和清表前强制校验 `APP_ENV=test`，并要求 `DB_NAME` 明确包含 `test`；不满足时直接拒绝运行。
 
+集成测试清理 Redis 前会检查 `REDIS_URL` 指向专用的非零逻辑库，CI 使用 `/1`。测试运行时默认关闭外部缓存刷新，回调用例显式提供测试地址和模拟的 `fetch`。上传相关的测试使用独立临时目录，测试结束时只清理本次创建的目录。
+
 当前 `tests/integration/auth.integration.test.ts` 覆盖：
 
 - 注册用户。

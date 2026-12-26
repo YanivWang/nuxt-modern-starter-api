@@ -27,10 +27,20 @@ export const localizedBodySchema = z.object({
   "en-US": z.array(z.string().trim().min(1, "英文段落不能为空")).min(1, "英文正文至少一段"),
 });
 
+export const NEWS_SLUG_LIMIT = 120;
+export const NEWS_PUBLISHED_AT_LIMIT = 32;
+
+export const publishedAtSchema = z
+  .string({ error: "发布时间不能为空" })
+  .trim()
+  .min(1, "发布时间不能为空")
+  .max(NEWS_PUBLISHED_AT_LIMIT, "发布时间过长");
+
 export const slugValueSchema = z
   .string({ error: "slug 不能为空" })
   .trim()
   .min(1, "slug 不能为空")
+  .max(NEWS_SLUG_LIMIT, "slug 过长")
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug 只能包含小写字母、数字和连字符");
 
 /** 新闻双语原文：持久化实体、写接口入参与写接口响应共用同一形状。 */
@@ -39,7 +49,7 @@ export const newsArticleSchema = z.object({
   title: localizedTextSchema,
   description: localizedTextSchema,
   body: localizedBodySchema,
-  publishedAt: z.string({ error: "发布时间不能为空" }).trim().min(1, "发布时间不能为空"),
+  publishedAt: publishedAtSchema,
 });
 
 export type NewsArticle = z.infer<typeof newsArticleSchema>;
