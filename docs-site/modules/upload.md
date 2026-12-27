@@ -11,6 +11,12 @@ src/modules/upload/
   upload.routes.ts
     注册所有上传路由
 
+  upload.contract.ts
+    图片上传与大文件上传各阶段响应契约与 DTO 类型
+
+  upload-error.ts
+    Multer 错误归一化中间件（LIMIT_FILE_SIZE / LIMIT_FILE_COUNT / LIMIT_UNEXPECTED_FILE）
+
   image-upload.config.ts
     普通图片 multer 配置、图片类型和数量限制
 
@@ -42,8 +48,11 @@ src/infrastructure/storage/
   local-file-storage.adapter.ts
     本地磁盘上传根目录、目录初始化和公开 URL 转换
 
+  large-upload.internals.ts
+    分片大小计算、安全文件名、公开 URL 路径边界校验等纯函数
+
   local-large-upload.adapter.ts
-    分片会话、meta、完成标记、MD5 校验、合并与秒传索引的本地实现
+    分片会话、meta、完成标记、MD5 校验、合并、秒传索引与过期清理的本地实现
 ```
 
 ## 上传路由
@@ -83,10 +92,10 @@ authMiddleware
 uploads/
 ```
 
-`src/app.ts` 中挂载：
+`src/app.ts` 中挂载（前置独立的静态资源限流中间件 `staticRateLimit`）：
 
 ```text
-/uploads -> express.static(uploadsRoot)
+/uploads -> staticRateLimit -> express.static(uploadsRoot)
 ```
 
 所以落盘文件会通过 `/uploads/...` 公开访问。

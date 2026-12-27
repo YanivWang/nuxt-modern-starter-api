@@ -23,6 +23,7 @@ export default tseslint.config(
       ".pnpm-store/**",
       "node_modules/**",
       "docs-site/.vitepress/dist/**",
+      "docs-site/.vitepress/cache/**",
     ],
   },
   {

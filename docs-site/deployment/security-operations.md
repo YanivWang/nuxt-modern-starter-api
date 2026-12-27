@@ -11,6 +11,7 @@
 - `JWT_SECRET` 缺失，或长度不足 32 字符，或是常见弱默认值
 - `DB_HOST` / `DB_USER` / `DB_PWD` / `DB_NAME` 缺失或为空
 - 端口不在 `1~65535`，正整数配置不是正整数，布尔配置格式非法
+- `BCRYPT_ROUNDS` 不在 `10~15` 之间，或 `REDIS_NAMESPACE` 不符合 `^[a-zA-Z0-9_-]+$`
 - 启用黑名单（默认）时缺失 `REDIS_URL`
 - 同时设置了 `APP_ENV` 与 `NODE_ENV` 但两者不一致
 - `APP_ENV`/`NODE_ENV` 不是 `development` / `test` / `production` 之一
@@ -123,25 +124,24 @@ AUTH_TOKEN_BLACKLIST_ENABLED=false
 
 ## refresh token 安全
 
-refresh token 只保存 SHA-256 摘要。
+refresh token 只保存 SHA-256 摘要，并按 `familyId` 关联同一次登录派生的整条轮换链。
 
 每次 refresh 都轮换 token：
 
-- 新 token 入库。
-- 旧 token 撤销。
-- 旧 token 记录替代 token 摘要。
+- 新 token 入库并继承同一 `familyId`。
+- 旧 token 撤销（`revokedReason = "rotated"`），并记录替代 token 摘要。
 
-如果旧 token 被重放，会因为已撤销而失败。
+如果已撤销的旧 token 被再次提交（重放），服务端会判定为 token 泄露并撤销整个 `familyId` 家族链（在失败事务之外单独提交），使攻击者与真实用户的该设备会话同时失效并记录 `refresh_token_replay_detected` 告警。
 
 ## 密码安全
 
-用户密码使用 bcrypt 哈希：
+用户密码使用 bcrypt 哈希，代价因子由 `BCRYPT_ROUNDS` 控制（允许 10～15，默认 12）：
 
-```text
-bcrypt.hash(password, 10)
+```ts
+bcrypt.hash(password, BCRYPT_ROUNDS);
 ```
 
-数据库中保存的是哈希，不保存明文。
+数据库中保存的是哈希，不保存明文。注册要求密码至少 8 位，且注册与登录均拒绝超过 bcrypt 72 字节上限的密码。登录不存在用户名时还会执行等量诱饵哈希比对，防止通过响应耗时枚举用户名。
 
 不要在日志中打印 password、token、Cookie 或完整 Authorization header。
 
@@ -220,7 +220,7 @@ uploads/
 - 备份 `uploads` 和 `.data`。
 - 不要把它们作为镜像内容。
 - 多实例前必须改共享存储。
-- 大文件临时目录需要考虑清理策略。
+- 未合并的临时分片、失联会话和过期完成标记由内置后台清理任务按 `UPLOAD_TEMP_RETENTION_HOURS` 自动回收（详见下文「后台清理任务」）。
 
 ### `/uploads` 是无鉴权的静态出口，走独立限流预算
 
@@ -351,7 +351,7 @@ TRUST_PROXY=1
 进程内置定时清理（间隔 `CLEANUP_INTERVAL_MS`，默认 6 小时），处理两类只增不减的数据：
 
 - 过期或已撤销超过 `REFRESH_TOKEN_RETENTION_DAYS` 的 `UserRefreshTokens` 行。
-- 超过 `UPLOAD_TEMP_RETENTION_HOURS` 的大文件上传临时分片与会话文件。客户端上传到一半掉线不会触发 abort，这些分片若无人清理会永久占用磁盘。
+- 超过 `UPLOAD_TEMP_RETENTION_HOURS` 的大文件上传临时分片（含升级前遗留在 `uploads/chunks-temp` 的旧分片）、失联会话文件与过期完成标记（`large-upload-done`）。客户端上传到一半掉线不会触发 abort，这些状态若无人清理会永久占用磁盘。
 
 清理失败只记录日志、不影响在线请求，下一轮重试。定时器调用了 `unref()`，不会阻止进程优雅退出。
 

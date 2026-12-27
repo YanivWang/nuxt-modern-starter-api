@@ -35,7 +35,6 @@ services:
     environment:
       APP_ENV: development
       NODE_ENV: development
-      HUSKY: "0"
       PORT: "3000"
       TRUST_PROXY: "1"
     ports:

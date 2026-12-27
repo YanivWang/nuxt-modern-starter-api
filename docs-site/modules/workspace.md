@@ -10,7 +10,10 @@ src/modules/workspace/
     GET/POST /api/v1/projects、GET/PATCH/DELETE /api/v1/projects/:projectId
 
   workspace.schema.ts
-    创建项目 body、projectId path 的 Zod 校验
+    创建/更新项目 body、列表分页 query、projectId path 的 Zod 校验
+
+  workspace.contract.ts
+    ProjectDto、ProjectStatus、ProjectAccent 与列表/详情/创建响应契约
 
   workspace.controller.ts
     HTTP 层：读取 req.user、返回标准 envelope
@@ -109,16 +112,21 @@ src/modules/workspace/
   "data": {
     "project": {
       "id": "uuid",
+      "workspaceId": "uuid",
       "documentId": "uuid",
       "title": "季度汇报",
+      "description": "可选描述",
       "status": "draft",
-      "accent": "blue"
+      "slideCount": 0,
+      "accent": "blue",
+      "updatedAt": "2026-07-05T15:00:00.000Z"
     },
     "document": {
       "id": "uuid",
       "projectId": "uuid",
       "title": "季度汇报",
-      "content": ""
+      "content": "",
+      "updatedAt": "2026-07-05T15:00:00.000Z"
     }
   }
 }
@@ -160,9 +168,9 @@ src/modules/workspace/
 
 本地联调默认配置：
 
-- 前端 `NUXT_PUBLIC_API_BASE=http://localhost:2027/api`
+- 前端 `NUXT_PUBLIC_API_BASE=http://localhost:2027/api/v1`
 - 后端 `CORS_ORIGINS` 包含 `http://localhost:3000`
 
 ## 测试现状
 
-`tests/integration/product-foundation.integration.test.ts` 覆盖项目创建、列表、详情、删除、关联 Document 初始化、删除级联清理，以及跨用户读取/删除隔离。项目 PATCH 逻辑由 service 按 `ownerId` 过滤，当前仍建议在后续补充 PATCH 越权集成断言。
+`tests/integration/product-foundation.integration.test.ts` 覆盖项目创建、分页列表、详情、更新（含同步文档标题与并发编辑）、删除、关联 Document 初始化、删除级联清理，以及跨用户读取/更新/删除隔离；`tests/unit/modules/workspace.service.test.ts` 与契约集成测试覆盖服务逻辑与完整响应/错误契约。

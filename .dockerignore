@@ -11,3 +11,4 @@ uploads
 .env.*.local
 coverage
 docs-site/.vitepress/dist
+docs-site/.vitepress/cache

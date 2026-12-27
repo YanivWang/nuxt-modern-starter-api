@@ -77,6 +77,7 @@ cp .env.production.example .env.production
 
 | 变量                  | 说明                                                                 |
 | --------------------- | -------------------------------------------------------------------- |
+| `NEWS_PATHS`          | 逗号分隔的新闻列表页路径，默认 `/news,/en/news`                      |
 | `NUXT_REVALIDATE_URL` | Nuxt revalidate 接口地址；未配置时新闻写操作静默跳过缓存失效         |
 | `REVALIDATE_SECRET`   | 与前端约定的密钥，请求头 `x-revalidate-secret`；未配置时同样静默跳过 |
 
@@ -84,6 +85,7 @@ cp .env.production.example .env.production
 
 ```ini
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173
+NEWS_PATHS=/news,/en/news
 NUXT_REVALIDATE_URL=http://localhost:3000/api/revalidate
 REVALIDATE_SECRET=dev_revalidate_secret_replace_with_random_string
 ```
@@ -98,43 +100,51 @@ REVALIDATE_SECRET=dev_revalidate_secret_replace_with_random_string
 
 ### 限流
 
-| 变量                        | 说明             |
-| --------------------------- | ---------------- |
-| `RATE_LIMIT_WINDOW_MS`      | 全局限流窗口     |
-| `RATE_LIMIT_MAX`            | 全局限流次数     |
-| `AUTH_RATE_LIMIT_WINDOW_MS` | 认证接口限流窗口 |
-| `AUTH_RATE_LIMIT_MAX`       | 认证接口限流次数 |
+| 变量                          | 说明                            |
+| ----------------------------- | ------------------------------- |
+| `RATE_LIMIT_WINDOW_MS`        | 全局限流窗口                    |
+| `RATE_LIMIT_MAX`              | 全局限流次数                    |
+| `AUTH_RATE_LIMIT_WINDOW_MS`   | 认证接口限流窗口                |
+| `AUTH_RATE_LIMIT_MAX`         | 认证接口限流次数                |
+| `STATIC_RATE_LIMIT_WINDOW_MS` | `/uploads` 静态资源独立限流窗口 |
+| `STATIC_RATE_LIMIT_MAX`       | `/uploads` 静态资源独立限流次数 |
 
 生产默认全局限流更严格，开发环境默认更宽松。
 
-### JWT 与 Cookie
+### JWT、Cookie 与认证强度
 
-| 变量                        | 说明                         |
-| --------------------------- | ---------------------------- |
-| `JWT_SECRET`                | JWT 签名密钥，至少 32 字符   |
-| `ACCESS_TOKEN_TTL_SECONDS`  | access token 有效期          |
-| `REFRESH_TOKEN_TTL_SECONDS` | refresh token 有效期         |
-| `AUTH_COOKIE_SECURE`        | Cookie 是否只在 HTTPS 下发送 |
+| 变量                        | 说明                                      |
+| --------------------------- | ----------------------------------------- |
+| `JWT_SECRET`                | JWT 签名密钥，至少 32 字符                |
+| `ACCESS_TOKEN_TTL_SECONDS`  | access token 有效期                       |
+| `REFRESH_TOKEN_TTL_SECONDS` | refresh token 有效期                      |
+| `AUTH_COOKIE_SECURE`        | Cookie 是否只在 HTTPS 下发送              |
+| `BCRYPT_ROUNDS`             | bcrypt 代价因子，允许 10～15，默认 12     |
+| `LOGIN_MAX_FAILED_ATTEMPTS` | 账号锁定前允许的连续登录失败次数，默认 10 |
+| `LOGIN_LOCKOUT_SECONDS`     | 账号锁定时长（秒），默认 900              |
 
-生产环境 `AUTH_COOKIE_SECURE` 默认 `true`。
+生产环境 `AUTH_COOKIE_SECURE` 默认 `true`。账号级登录失败锁定依赖 Redis；未配置 `REDIS_URL` 时自动降级为不锁定。
 
-### Redis
+### 后台清理
 
 | 变量                           | 说明                                      |
 | ------------------------------ | ----------------------------------------- |
-| `AUTH_TOKEN_BLACKLIST_ENABLED` | 是否启用 JWT 黑名单                       |
-| `BCRYPT_ROUNDS`                | bcrypt 代价因子，允许 10～15，默认 12     |
-| `LOGIN_MAX_FAILED_ATTEMPTS`    | 账号锁定前允许的连续登录失败次数，默认 10 |
-| `LOGIN_LOCKOUT_SECONDS`        | 账号锁定时长（秒），默认 900              |
 | `REFRESH_TOKEN_RETENTION_DAYS` | 过期/已撤销会话行的保留天数，默认 7       |
-| `UPLOAD_TEMP_RETENTION_HOURS`  | 上传临时分片保留小时数，默认 24           |
+| `UPLOAD_TEMP_RETENTION_HOURS`  | 上传临时分片与完成标记保留小时数，默认 24 |
 | `CLEANUP_INTERVAL_MS`          | 后台清理任务间隔（毫秒），默认 6 小时     |
-| `REDIS_URL`                    | Redis 连接 URL                            |
-| `REDIS_PASSWORD`               | Docker Redis 密码                         |
+
+### Redis
+
+| 变量                           | 说明                                                            |
+| ------------------------------ | --------------------------------------------------------------- |
+| `AUTH_TOKEN_BLACKLIST_ENABLED` | 是否启用 JWT 黑名单                                             |
+| `REDIS_NAMESPACE`              | 可选单段命名空间（`[a-zA-Z0-9_-]+`），用于多应用共享 Redis 隔离 |
+| `REDIS_URL`                    | Redis 连接 URL                                                  |
+| `REDIS_PASSWORD`               | Docker Redis 密码                                               |
 
 如果关闭黑名单，`REDIS_URL` 可以为空。
 
-`REDIS_PASSWORD` 和下表的 `MYSQL_ROOT_PASSWORD` 只被 `docker/` 下的 Compose 文件使用，应用进程本身不读取它们。
+`REDIS_PASSWORD`、下表的 `MYSQL_ROOT_PASSWORD`，以及 Compose / 构建 / 契约辅助变量（`GATEWAY_HOST_PORT`、`MYSQL_HOST_PORT`、`REDIS_HOST_PORT`、`DEBUG_HOST_PORT`、`NPM_REGISTRY`、`API_CONSUMER_ROOT`）均由 Docker Compose、镜像构建或脚本消费，应用进程本身不读取它们。
 
 ### MySQL
 
@@ -180,16 +190,22 @@ new Sequelize(DB_NAME, DB_USER, DB_PWD, {
 ```text
 src/db/
   index.ts
-    创建 Sequelize 连接，调用 initModels，并统一导出 sequelize 与模型对象
+    创建 Sequelize 连接，调用 initModels，并统一导出 database 对象
 
   models.ts
     从各业务模块导入 define*Model()，按依赖顺序注册模型和关联
 
+  baseline.ts
+    登记完整服务的必需迁移清单，防止遗漏或混用其他库迁移
+
   migrator.ts
     配置 Umzug、迁移 glob、迁移记录存储和日志适配
 
+  page-snapshot.ts
+    在 REPEATABLE READ 只读事务中执行分页查询，保证总数与列表共享快照
+
   migrations/
-    保存 createTable / addIndex 等结构变更脚本
+    保存 createTable / addColumn / changeColumn / addIndex 等结构变更脚本
 ```
 
 模型注册：
@@ -202,12 +218,13 @@ initModels(sequelize)
   -> defineWorkspaceModel()
   -> defineProjectModel()
   -> defineDocumentModel()
+  -> defineNewsArticleModel()
 ```
 
 `src/db/index.ts` 不导出零散的模型变量，只导出一个 `database` 对象：
 
 - `database.sequelize`：连接实例，用于开事务
-- `database.models`：`User`、`UserProfile`、`UserRefreshToken`、`Workspace`、`Project`、`Document`
+- `database.models`：`User`、`UserProfile`、`UserRefreshToken`、`Workspace`、`Project`、`Document`、`NewsArticle`
 - `database.connect()` / `database.disconnect()`：生命周期
 
 业务 Service 不 import 这个对象，而是由 `src/runtime.ts` 以 `AppDatabase` 类型注入。
@@ -249,13 +266,14 @@ pnpm db:migrate:prod
 
 ### Users
 
-保存账号和基础展示字段。
+保存账号、角色和基础展示字段。
 
 关键约束：
 
 - `username` 唯一。
 - `password` 必填。
-- `avatar` 可空。
+- `role` 默认 `user`（`user` / `admin`），用于公开内容写接口授权。
+- `avatar` 可空，最长 500 字符（迁移 `20261226090000-widen-user-avatar` 扩宽）。
 
 ### UserProfiles
 
@@ -275,6 +293,8 @@ pnpm db:migrate:prod
 关键约束：
 
 - `tokenHash` 唯一。
+- `familyId` 标识同一次登录派生的 token 家族（带索引，用于重放检测与整链撤销）。
+- `revokedAt` / `revokedReason` 记录撤销时间与原因（`rotated` / `logout` / `replay_detected` / `user_missing`）。
 - `userId` 有索引。
 - `expiresAt` 有索引。
 - 删除用户时级联删除 token 会话。
@@ -303,6 +323,16 @@ pnpm db:migrate:prod
 
 保存编辑器文档内容，与项目一对一关联。
 
+### NewsArticles
+
+保存公开新闻双语原文，不归属于单个用户，与其余业务表无外键关联。
+
+关键约束：
+
+- `slug` 唯一（最长 120 字符）。
+- `title`、`description`、`body` 以 JSON 列整体保存多语言内容。
+- `publishedAt` 为最长 32 字符的不透明字符串，与 `createdAt` 建联合索引支撑列表分页排序。
+
 ## Redis 生命周期
 
 `src/redis.ts` 根据是否配置了 `REDIS_URL` 创建客户端。
@@ -326,8 +356,10 @@ Redis 现在同时服务于三件事，因此它的启用条件是「有没有�
 key 格式：
 
 ```text
-jwt:blacklist:<jti>
+${REDIS_PREFIX}jwt:blacklist:<jti>
 ```
+
+其中 `REDIS_PREFIX` 由 `REDIS_NAMESPACE` 和 `APP_ENV` 推导：未配置 `REDIS_NAMESPACE` 的开发/生产环境为空字符串（保持存量兼容），配置后为 `app:<namespace>:<env>:`，测试环境固定为 `test:<namespace|local>:<hex(DB_NAME)>:`。
 
 value：
 

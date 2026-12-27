@@ -12,6 +12,9 @@ src/modules/content/
   content.schema.ts
     列表/详情/定价 query、slug、创建与更新 body 的 Zod 校验
 
+  content.contract.ts
+    双语新闻原文、单语摘要/详情、定价页响应契约与 DTO 类型
+
   content.controller.ts
     HTTP 层：解析 locale、调用 service、把空返回值映射为 404/409
 
@@ -22,7 +25,10 @@ src/modules/content/
     NewsArticles 模型：双语字段以 JSON 列整体存放
 
   pricing.data.ts
-    完整示例的静态套餐数据，由 pricing.ts 做本地化
+    完整示例的静态套餐数据
+
+  pricing.ts
+    根据 locale 将静态套餐数据映射为 LocalizedPricingPage
 
   index.ts
     模块公开入口：createContentModule() 接收两个 Port 并返回 routes/service
@@ -140,7 +146,13 @@ GET /api/v1/content/news?locale=zh-CN
         "description": "...",
         "publishedAt": "2026-07-04"
       }
-    ]
+    ],
+    "pagination": {
+      "total": 4,
+      "limit": 20,
+      "offset": 0,
+      "hasMore": false
+    }
   }
 }
 ```
@@ -258,11 +270,14 @@ NUXT_REVALIDATE_URL=http://localhost:3000/api/revalidate
 REVALIDATE_SECRET=dev_revalidate_secret_replace_with_random_string
 ```
 
+密钥需与前端一致。
+
 ## 测试现状
 
-`tests/integration/content.integration.test.ts` 覆盖公开读接口、本地化解析、未知 slug 404、登录后新闻创建/更新/删除，以及 revalidate 请求体中的中英文新闻列表和详情路径。`tests/unit/infrastructure/revalidation.test.ts` 覆盖 Nuxt Adapter 的路径、请求和未配置跳过逻辑。
-
-密钥需与前端一致。
+- `tests/unit/modules/content.service.test.ts` 与 `tests/unit/infrastructure/sequelize-content.repository.test.ts` 覆盖本地化解析、分页排序与仓储映射。
+- `tests/unit/infrastructure/revalidation.test.ts` 覆盖 Nuxt Adapter 的路径展开、请求与未配置跳过逻辑。
+- `tests/integration/content.integration.test.ts` 覆盖公开读接口、分页、未知 slug 404、管理员写操作权限与 revalidate 请求。
+- `tests/integration/response-contract.integration.test.ts` 与 `tests/integration/error-contract.integration.test.ts` 覆盖读写响应与错误码契约。
 
 ## 常见扩展方式
 

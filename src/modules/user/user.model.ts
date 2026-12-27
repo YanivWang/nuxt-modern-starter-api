@@ -1,6 +1,6 @@
 /**
  * 文件职责：定义 Users 模型。
- * Users 保存登录账号、密码哈希和 /api/me 常用头像字段。
+ * Users 保存登录账号、密码哈希和 /api/v1/me 常用头像字段。
  */
 import {
   DataTypes,

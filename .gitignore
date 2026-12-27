@@ -3,11 +3,14 @@ dist/
 logs/
 uploads/
 .data/
+.env
+.env.local
 .env.development
 .env.production
 .env.*.local
 .DS_Store
 coverage/
+*.tsbuildinfo
 .pnpm-store/
 docs-site/.vitepress/dist/
 docs-site/.vitepress/cache/

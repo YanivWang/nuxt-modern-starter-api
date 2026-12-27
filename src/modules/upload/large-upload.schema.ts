@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { LARGE_UPLOAD_MAX_FILE_BYTES } from "./large-upload.constants.js";
+import { LARGE_UPLOAD_MAX_FILE_BYTES, LARGE_UPLOAD_MAX_FILE_MB } from "./large-upload.constants.js";
 
 const MIN_CHUNK_BYTES = 1024 * 1024;
 const MAX_CHUNK_BYTES = 8 * 1024 * 1024;
@@ -27,7 +27,7 @@ export const largeUploadInitSchema = z.object({
         .number({ error: "fileSize 须为整数" })
         .int("fileSize 须为整数")
         .positive("fileSize 须为正数")
-        .max(LARGE_UPLOAD_MAX_FILE_BYTES, `单文件不超过 ${LARGE_UPLOAD_MAX_FILE_BYTES / 1024 / 1024}MB`),
+        .max(LARGE_UPLOAD_MAX_FILE_BYTES, `单文件不超过 ${LARGE_UPLOAD_MAX_FILE_MB}MB`),
       chunkSize: z
         .number({ error: "chunkSize 须为整数" })
         .int("chunkSize 须为整数")

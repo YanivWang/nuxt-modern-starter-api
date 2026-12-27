@@ -22,7 +22,7 @@ pnpm docker:dev
 pnpm run check
 ```
 
-它按顺序执行架构边界校验、类型检查、lint、格式检查、OpenAPI 同步校验、测试（含覆盖率阈值）和构建。CI 跑的是同一条命令，因此本地通过基本等价于 CI 通过。
+它按顺序执行架构边界校验、生产环境变量落位校验、类型检查、lint、格式检查、OpenAPI 同步校验、消费者契约校验、测试（含覆盖率阈值）和构建。CI 跑的是同一条命令，因此本地通过基本等价于 CI 通过。
 
 集成测试依赖真实 MySQL 与 Redis，默认读取 `.env.test`。只想跑不依赖外部服务的部分时：
 
@@ -44,7 +44,7 @@ pnpm test:unit
 1. 在模块内写 Zod schema，路由挂 `validate(schema)`。
 2. 在 `src/openapi.ts` 补对应 path，复用同一份 schema。
 3. 运行 `pnpm openapi:generate && pnpm format`，提交生成的 `docs/openapi.yaml`。
-4. 业务接口默认走 `/api/v1` 前缀；`/api` 是保留给存量客户端的兼容别名，不要在新文档里推广。
+4. 所有业务接口统一挂载在 `/api/v1` 前缀下（无版本的 `/api` 别名已下线）；破坏性变更通过抬版本号（`/api/v2`）发布。
 
 ## 数据库变更
 

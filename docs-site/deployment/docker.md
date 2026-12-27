@@ -120,9 +120,9 @@ redis-cli -a "$REDIS_PASSWORD" ping
 
 - 项目名：`nuxt-modern-starter-api-dev`
 - `api` 改用 `docker/Dockerfile.dev` 构建，并通过 `env_file` 读取 `.env.development`
-- MySQL 暴露宿主机 `3306`
-- Redis 暴露宿主机 `6379`
-- API 暴露 Node 调试端口 `9229`
+- MySQL 暴露宿主机 `3306`（可通过 `MYSQL_HOST_PORT` 覆盖）
+- Redis 暴露宿主机 `6379`（可通过 `REDIS_HOST_PORT` 覆盖）
+- API 暴露 Node 调试端口 `9229`（可通过 `DEBUG_HOST_PORT` 覆盖）
 - 源码通过 volume 挂载到 `/app`
 - `node_modules` 使用独立 volume
 - 容器启动时执行 `pnpm install` 和 `pnpm dev`
@@ -220,7 +220,7 @@ api:3000
 - `/ready`
 - `/health`
 
-`/api` 和 `/api-docs` 会转发：
+`/api/` 和 `/api-docs` 会转发：
 
 - `Host`
 - `X-Real-IP`
@@ -280,7 +280,7 @@ app_data
 - `mysql_data`：MySQL 数据。
 - `redis_data`：Redis AOF 数据。
 - `app_uploads`：上传后的公开文件。
-- `app_data`：大文件上传会话、完成标记、秒传索引。
+- `app_data`：未合并的大文件临时分片（`large-upload-chunks/`）、上传会话、完成标记与秒传索引。
 
 如果删除这些 volume，对应数据会丢失。
 

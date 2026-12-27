@@ -61,12 +61,13 @@ Express 负责 HTTP 路由、中间件装配和错误处理。项目没有引入
 
 ### express-rate-limit
 
-项目有两类限流：
+项目有三类独立预算的限流：
 
-- 全局限流：保护所有普通请求。
-- 认证限流：注册、登录、刷新等接口单独限制，降低暴力破解风险。
+- 全局限流：保护所有普通 API 请求（`RATE_LIMIT_*`）。
+- 认证限流：注册、登录、刷新接口单独限制，降低暴力破解与刷 token 风险（`AUTH_RATE_LIMIT_*`）。
+- 静态资源限流：`/uploads` 独立预算，避免图片密集页面耗尽业务 API 配额，同时防止匿名无限拉取大文件（`STATIC_RATE_LIMIT_*`）。
 
-探针路由先于全局限流挂载，避免健康检查被真实流量挤出限流窗口。
+限流计数默认通过 `rate-limit-redis` 存在 Redis 中实现多实例共享；探针路由先于全局限流挂载，避免健康检查被真实流量挤出限流窗口。
 
 ### compression
 
@@ -87,7 +88,7 @@ MySQL 是主业务数据库。Sequelize 负责：
 
 当前核心表：
 
-- `Users`：登录账号、密码哈希、头像（`avatar`）。
+- `Users`：登录账号、密码哈希、角色（`role`）、头像（`avatar`）。
 - `UserProfiles`：用户扩展资料（不含头像列）。
 - `UserRefreshTokens`：refresh token 会话。
 - `Workspaces`：用户工作区，默认 `type = personal`。
@@ -100,7 +101,7 @@ MySQL 是主业务数据库。Sequelize 负责：
 
 Umzug 管理数据库迁移。迁移记录存放在数据库中，迁移文件位于 `src/db/migrations/`。
 
-当前共 3 个迁移文件，直接使用 `createTable` / `addIndex` 建表，**不含** `tableExists` 等幂等守卫；开发阶段若需重建 schema，请使用 `pnpm db:drop-create` 或重建数据库 volume。
+完整示例当前共 7 个迁移文件（登记于 `src/db/baseline.ts`），直接使用 `createTable` / `addColumn` / `changeColumn` / `addIndex` 管理结构，**不含** `tableExists` 等幂等守卫；开发阶段若需重建 schema，请使用 `pnpm db:drop-create` 或重建数据库 volume。
 
 约定：
 
@@ -214,8 +215,8 @@ Zod 是请求校验的单一来源。路由通过 `validate(schema)` 校验：
 
 测试分两类：
 
-- `tests/unit/`：不依赖外部服务，当前覆盖 OpenAPI 生成、Redis 环境变量、Nuxt revalidate Adapter，以及 auth-session、content、workspace 三个 Service。
-- `tests/integration/`：依赖 MySQL 和 Redis，当前覆盖 auth、content、workspace/document 这些真实 HTTP 行为。
+- `tests/unit/`：不依赖外部服务，覆盖路由装配、OpenAPI 生成、部署配置、迁移器、消费者契约、Redis 环境变量与命令超时、中间件（限流/requestId/角色守卫）、基础设施 Adapter（清理、大文件上传、登录失败追踪、revalidate、Sequelize 内容仓储）、各业务模块 Service 及工具函数（带覆盖率阈值门禁）。
+- `tests/integration/`：依赖 MySQL 和 Redis，包含 `auth`、`content`、`product-foundation`、`response-contract`、`error-contract` 五套真实 HTTP 集成测试。
 
 CI 中会启动 MySQL 与 Redis services，然后运行完整 `pnpm run check`。
 
@@ -223,7 +224,7 @@ CI 中会启动 MySQL 与 Redis services，然后运行完整 `pnpm run check`�
 
 ESLint 使用 TypeScript 类型感知规则，Prettier 负责统一格式。
 
-`pnpm run check` 中会先 lint 再 format:check，确保代码质量和格式都达标。此外还有 `pnpm architecture:check`（`scripts/validate-architecture.mjs`）做纯静态的导入边界检查，它是 `check` 的第一步。
+`pnpm run check` 按顺序执行 `architecture:check` → `env:check` → `typecheck` → `lint` → `format:check` → `openapi:check` → `contract:check-consumer` → `test`（含覆盖率、集成测试与环境变量校验）→ `build`。
 
 ### Docker + Nginx
 

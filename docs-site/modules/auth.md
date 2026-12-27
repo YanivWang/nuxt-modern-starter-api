@@ -12,6 +12,9 @@ src/modules/auth/
   auth.schema.ts
     Zod 校验：用户名密码、refreshToken、logout body
 
+  auth.contract.ts
+    认证响应契约（AuthTokenPair）与 DTO 类型定义
+
   auth.controller.ts
     HTTP 层：读取校验结果、设置 Cookie、处理 CSRF、调用 service
 
@@ -316,7 +319,7 @@ POST /api/v1/logout
 
 ### 增加 RBAC
 
-当前脚手架没有默认角色/权限模型。只有业务真实出现后台、多角色协作或租户权限时，再增加：
+当前脚手架仅内置轻量的 `Users.role`（`user` / `admin`）二元角色与 `requireRole` 中间件用于保护公开内容写接口，不预置后台管理系统常见的复杂权限点模型。只有业务真实出现多角色协作、细粒度权限点或租户权限时，再增加：
 
 - `Roles`
 - `Permissions`

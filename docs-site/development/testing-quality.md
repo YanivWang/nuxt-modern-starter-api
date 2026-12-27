@@ -67,7 +67,7 @@ pnpm run architecture:check
 执行 `scripts/validate-architecture.mjs`，它扫描 `src/**/*.ts` 的相对导入，命中以下任意一条就报错退出：
 
 - `src/modules/` 下的文件导入 `src/infrastructure/`（具体 Adapter 只能由 `src/runtime.ts` 选择）。
-- 跨模块导入的目标不是对方的 `index.ts`、`*.contract.ts` 或 `ports/` 下的文件。
+- 跨模块导入的目标不是对方的 `index.ts`、`*.contract.ts`、`ports/`，或非 `import type` 方式的 `*.model.ts`（模型外键类型引用仅允许 `import type`）。
 - `*.service.ts` 导入 `src/middlewares/`（应用服务不依赖 HTTP 中间件）。
 
 它是纯静态检查，不需要 MySQL 或 Redis，因此排在 `check` 的第一步。
@@ -150,8 +150,8 @@ pnpm run format:check
 项目测试分三部分：
 
 ```text
-test:unit
-  不依赖外部服务的单元测试
+test:coverage（单独跑单测可用 test:unit）
+  不依赖外部服务的单元测试与覆盖率阈值门禁
 
 test:integration
   依赖 MySQL 和 Redis 的 API 集成测试
@@ -186,14 +186,13 @@ pnpm test:unit
 cross-env APP_ENV=test NODE_ENV=test vitest run
 ```
 
-当前覆盖：
+当前覆盖（`tests/unit/` 共 27 个测试文件）：
 
-- OpenAPI 生成一致性（含 `docs/openapi.yaml` 同步检查）
-- Redis 环境变量行为（含关闭黑名单时允许不配置 Redis）
-- Nuxt revalidate Adapter 的路径、请求与跳过逻辑（`tests/unit/infrastructure/revalidation.test.ts`）
-- refresh token 轮换的事务与行锁参数
-- ContentRepository/ContentRevalidator Port 注入
-- Workspace、Project、Document 使用同一个事务
+- 路由装配与契约：`assembly.test.ts`、`openapi.test.ts`、`consumer-contract.test.ts`、`integration-harness.test.ts`
+- 部署、环境与迁移：`deployment.test.ts`、`env.redis.test.ts`、`migrator.test.ts`
+- 中间件与工具：`rate-limit.test.ts`、`request-id.test.ts`、`require-role.test.ts`、`http-helpers.test.ts`、`logger.test.ts`
+- 基础设施 Adapter：`cleanup.test.ts`、`large-upload.adapter.test.ts`、`large-upload.internals.test.ts`、`login-attempt-tracker.test.ts`、`redis-command.test.ts`、`revalidation.test.ts`、`sequelize-content.repository.test.ts`
+- 业务模块：`auth-cookie.test.ts`、`auth-session.service.test.ts`、`auth.service.test.ts`、`content.service.test.ts`、`document.service.test.ts`、`jwt-verify.service.test.ts`、`user.service.test.ts`、`workspace.service.test.ts`
 
 ## 集成测试
 
@@ -221,42 +220,42 @@ cross-env APP_ENV=test NODE_ENV=test vitest run --config vitest.integration.conf
 
 当前 `tests/integration/auth.integration.test.ts` 覆盖：
 
-- 注册用户。
-- 重复用户名返回 409。
+- 注册用户、密码下限兼容存量短密码、重复用户名返回 409。
 - 登录返回 `accessToken`、`refreshToken` 及对应 TTL 字段（**无** `token` 别名）。
-- Bearer access token 可访问 `/api/v1/me`。
-- httpOnly Cookie access token 可访问 `/api/v1/me`。
-- Cookie 写操作要求 CSRF。
-- refresh token 会轮换。
-- 旧 refresh token 重放失败。
-- 未登录访问 `/api/v1/me` 返回 401。
-- 登出后 access token 被黑名单拒绝。
-- 登出后 refresh token 被撤销。
+- Bearer 与 httpOnly Cookie 访问 `/api/v1/me`，以及 `/api/v1/me/profile` 头像 500 字符上限与非法日期校验。
+- Cookie 写操作要求 CSRF、refresh token 轮换、重放检测整链撤销。
+- 已过期但签名有效的 access token 允许登出，登出后黑名单生效并撤销 refresh token。
+- 无版本 `/api` 别名返回 404，Redis 断连后公开路由保持可用且认证安全降级。
 
 当前 `tests/integration/product-foundation.integration.test.ts` 覆盖：
 
 - 标准 `{ code, message, data }` 响应 envelope。
 - 登录用户创建项目，并在同一事务中初始化关联 Document。
-- 列出、读取项目详情，以及读取/保存自己的文档。
+- 分页列出、读取、更新项目标题（同步更新文档标题）以及读取/保存大正文文档与并发编辑序列化。
 - 删除自己的项目，并验证关联 Document 被级联清理。
-- 跨用户无法读取、删除他人的项目或文档（当前集成测试覆盖 GET/DELETE 隔离，PATCH 越权由 service 层按 `ownerId` 过滤并在代码审查中约束）。
+- 跨用户无法读取、更新或删除他人的项目或文档。
 
 当前 `tests/integration/content.integration.test.ts` 覆盖：
 
-- 无需登录即可按 `Accept-Language` / `locale` 获取本地化新闻列表与详情。
+- 无需登录即可按 `Accept-Language` / `locale` 分页获取本地化新闻列表与详情（含排序稳定性与 `limit` 上限校验）。
 - 未知新闻 slug 返回 404。
 - 无需登录即可获取本地化定价页内容。
 - 管理员登录后可创建/更新/删除新闻，并触发 Nuxt revalidate（`paths` 含中英文新闻列表与详情）。
-- 未登录新闻写操作返回 401。
+- 未登录返回 401、普通登录账号返回 403。
+
+当前 `tests/integration/response-contract.integration.test.ts` 覆盖：
+
+- 用 OpenAPI 同一份 Zod 响应 schema 校验真实 HTTP 响应体，覆盖认证、`/api/v1/me` 与 `/api/v1/me/profile`（空与已填写）、项目/文档 CRUD、公开内容读写、普通图片与头像上传、大文件分片上传全流程（`init` / `chunk` / `status` / `merge` / 秒传 / 幂等 `abort`）。
+
+当前 `tests/integration/error-contract.integration.test.ts` 覆盖：
+
+- 逐条触发契约声明的每个端点错误状态码（400/401/403/404/409/410/413），校验均返回标准 `ErrorBody`，并反向断言所有声明过的端点特有状态码都能被实际触发。
 
 ### 当前未覆盖（集成测试 gap）
 
-- `/api/v1/me/profile` GET/PATCH（含 avatar 写入 `Users.avatar`）
-- 上传模块（普通 / 大文件 / 秒传）
-- Cookie 认证下 PATCH 文档/项目的 CSRF 行为
-- 限流 429、`/ready` 探针
-- `optionalAuthMiddleware`（中间件存在但未挂载路由）
-- 项目 `PATCH` 跨用户隔离的集成断言（service 已按 `ownerId` 过滤）
+- Cookie 认证下 PATCH 文档/项目的 CSRF 集成断言（登录态 CSRF 校验已在 `auth.integration.test.ts` 覆盖）
+- 限流 429 真实 HTTP 窗口集成断言（限流策略由 `tests/unit/middlewares/rate-limit.test.ts` 单测覆盖）
+- `optionalAuthMiddleware`（未在完整示例路由挂载，由 `starter/verify.mjs` 在选装场景验证）
 
 ## 环境变量测试
 
@@ -324,7 +323,8 @@ node dist/server.js
 配置：
 
 ```text
-.github/workflows/ci.yml
+.github/workflows/ci.yml        # 主仓库完整质量门禁
+.github/workflows/starters.yml  # 11 种独立后端生成组合矩阵验证
 ```
 
 触发：
@@ -337,13 +337,15 @@ CI services：
 - MySQL 8.4
 - Redis 7 alpine
 
-流程：
+主门禁流程（`ci.yml`）：
 
 1. Checkout。
 2. Setup pnpm。
 3. Setup Node.js 22。
 4. 安装依赖。
-5. 运行 `pnpm run check`（架构边界 → 类型 → lint → 格式 → OpenAPI 同步 → 测试 → 构建）。
+5. 运行 `pnpm run check`（架构边界 → 生产环境变量落位 → 类型 → lint → 格式 → OpenAPI 同步 → 消费者契约 → 测试 → 构建）。
+
+`starters.yml` 额外运行 `node --test starter/*.test.mjs`，对 11 种功能组合在离线元缓存环境下生成独立后端，并在隔离服务下依次运行 `pnpm run check`、`starter/verify.mjs` 与基础版 `starter/negative.mjs`。
 
 ## 新人开发建议
 
@@ -388,7 +390,7 @@ pnpm test:unit
 
 - import 类型没有使用 `import type`。
 - `req.validated` 类型断言不完整。
-- Sequelize `Model.get()` 返回 unknown 后没有处理类型。
+- Sequelize 模型字段与 `InferAttributes` / `*.contract.ts` DTO 声明不匹配。
 
 ### lint 失败
 

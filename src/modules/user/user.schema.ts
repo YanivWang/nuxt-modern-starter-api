@@ -1,6 +1,6 @@
 /**
  * 文件职责：当前用户基础接口的 Zod schema。
- * GET /api/me 不接收业务入参，此 schema 用于保持 validate/getValidated 链路一致。
+ * GET /api/v1/me 不接收业务入参，此 schema 用于保持 validate/getValidated 链路一致。
  */
 import { z } from "zod";
 

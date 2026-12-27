@@ -64,7 +64,7 @@ pnpm docker:dev
 
 与 `nuxt-modern-starter` 前端本地联调时，请保持以下配置一致：
 
-- 前端 `.env.dev`：`NUXT_PUBLIC_API_BASE=http://localhost:2027/api`
+- 前端 `.env.dev`：`NUXT_PUBLIC_API_BASE=http://localhost:2027/api/v1`
 - 后端 `.env.development`：`CORS_ORIGINS` 包含 `http://localhost:3000`
 - 修改 `.env.development` 后需要重建 API 容器：`docker compose ... up -d --force-recreate api`
 
@@ -141,15 +141,20 @@ src/
   app.ts                    # 纯 Express 应用工厂
   runtime.ts                # 唯一依赖组合根
   server.ts                 # 进程启动、依赖连接、优雅关闭
+  migrate.ts                # 命令行数据库迁移入口
   env.ts                    # 环境变量加载与 fail-fast 校验
-  redis.ts                  # JWT 黑名单 Redis 客户端
+  redis.ts                  # 可选 Redis 客户端（黑名单、共享限流、登录失败计数）
+  openapi.ts                # 从 Zod schema 与响应契约生成 OpenAPI 3.1 文档
+  swagger.ts                # 挂载 /api-docs 与 /openapi.yaml
   db/
     index.ts                # database 对象、Sequelize 生命周期与模型集合
     models.ts               # 模型初始化顺序与关联注册入口
+    baseline.ts             # 完整服务的必需迁移基线清单
     migrator.ts             # Umzug 迁移器
+    page-snapshot.ts        # REPEATABLE READ 只读分页快照工具
     migrations/             # 数据库迁移文件
-  middlewares/              # auth、validate、error、rate limit、requestId、日志、压缩
-  infrastructure/           # TokenBlacklist/ContentRepository/Revalidator/FileStorage Adapter
+  middlewares/              # auth、optionalAuth、requireRole、validate、error、rate limit、requestId、日志、压缩
+  infrastructure/           # auth、content、maintenance、observability、rate-limit、revalidation、storage Adapter
   modules/
     auth/                   # 注册、登录、refresh、logout、JWT/Cookie/CSRF
     user/                   # /api/v1/me 与用户扩展资料
@@ -157,7 +162,9 @@ src/
     workspace/              # 默认个人空间与项目 CRUD
     document/               # 编辑器文档读取与保存
     upload/                 # 上传 HTTP/应用层与 FileStorage/LargeUploadStorage Ports
-  shared/errors/            # AppError 与领域无关的错误分类
+  shared/
+    errors/                 # AppError 与领域无关的错误分类
+    http/                   # 统一响应信封与分页契约
   routes/                   # /health 与 /ready
   types/                    # Express/JWT 共享类型扩展
   utils/                    # 响应、日志、校验读取与路径工具
@@ -169,11 +176,16 @@ src/
 | ------------------------------------- | ---------------------------------------------------------------------- |
 | `scripts/generate-openapi.ts`         | 生成或校验 `docs/openapi.yaml`，CI 中通过 `openapi:check` 防止文档漂移 |
 | `scripts/validate-architecture.mjs`   | 强制模块不能依赖 infrastructure、HTTP middleware 或其他模块内部实现    |
+| `scripts/check-env-wiring.mjs`        | 校验 `.env.production.example` 中的应用变量均已传入生产 `api` 容器     |
 | `scripts/check-consumer-contract.mjs` | 仅校验显式指定的消费者契约副本                                         |
+| `scripts/clean-dist.mjs`              | 构建前清空旧 `dist/`，避免已删源码残留编译产物                         |
+| `scripts/grant-admin.ts`              | 授予/收回/列出拥有公开内容写权限的 `admin` 账号                        |
 | `scripts/reset-db.ts`                 | 开发/测试用数据库重建脚本，会 drop 当前库表后重新执行迁移              |
 | `scripts/test-env.ts`                 | 单独导入 `src/env.ts`，用于验证环境变量模板和启动期校验                |
+| `starter/`                            | 独立精简后端脚手架生成器、模块裁剪规则、锁文件裁剪与自测               |
 | `docker/`                             | 生产/开发镜像、Compose 组合和 Nginx 网关配置                           |
 | `.github/workflows/ci.yml`            | 运行 `pnpm run check` 的质量门禁，包含 MySQL 与 Redis services         |
+| `.github/workflows/starters.yml`      | 校验 11 种独立后端生成组合的装配、迁移、契约与路由                     |
 | `vitest*.config.ts`                   | 区分不依赖外部服务的单元测试与依赖 MySQL/Redis 的集成测试              |
 | `eslint.config.js`                    | TypeScript 类型感知 lint、Prettier 兼容和测试/脚本例外规则             |
 
@@ -181,22 +193,41 @@ src/
 
 ```text
 tests/
+  setup-storage.ts
   unit/
-    openapi.test.ts
-    integration-harness.test.ts
+    assembly.test.ts
+    consumer-contract.test.ts
+    deployment.test.ts
     env.redis.test.ts
-    utils/http-helpers.test.ts
-    infrastructure/revalidation.test.ts
-    infrastructure/large-upload.internals.test.ts
-    modules/auth.service.test.ts
-    modules/auth-cookie.test.ts
-    modules/auth-session.service.test.ts
-    modules/jwt-verify.service.test.ts
-    modules/content.service.test.ts
-    modules/document.service.test.ts
-    modules/user.service.test.ts
-    modules/workspace.service.test.ts
+    integration-harness.test.ts
+    migrator.test.ts
+    openapi.test.ts
+    utils/
+      http-helpers.test.ts
+      logger.test.ts
+    middlewares/
+      rate-limit.test.ts
+      request-id.test.ts
+      require-role.test.ts
+    infrastructure/
+      cleanup.test.ts
+      large-upload.adapter.test.ts
+      large-upload.internals.test.ts
+      login-attempt-tracker.test.ts
+      redis-command.test.ts
+      revalidation.test.ts
+      sequelize-content.repository.test.ts
+    modules/
+      auth-cookie.test.ts
+      auth-session.service.test.ts
+      auth.service.test.ts
+      content.service.test.ts
+      document.service.test.ts
+      jwt-verify.service.test.ts
+      user.service.test.ts
+      workspace.service.test.ts
   integration/
+    support/test-runtime.ts
     auth.integration.test.ts
     content.integration.test.ts
     product-foundation.integration.test.ts
@@ -240,7 +271,9 @@ tests/
   "data": {
     "user": {
       "id": 1,
-      "username": "demo"
+      "username": "demo",
+      "avatar": null,
+      "nickname": null
     }
   }
 }
@@ -352,7 +385,7 @@ pnpm test:unit
 
 ## Web App 授权约定
 
-这个脚手架面向纯 Web App API，不默认引入后台管理系统常见的 RBAC、菜单权限或权限点模型。默认约定是：
+这个脚手架面向纯 Web App API，当前仅内置轻量的 `user` / `admin` 角色（用于保护公开内容写接口），不默认引入后台管理系统常见的复杂 RBAC、菜单权限或权限点模型。默认约定是：
 
 - `/api/v1/login` 返回短期 `accessToken` 和长期 `refreshToken`（含 `accessTokenExpiresIn`、`refreshTokenExpiresIn`），同时写入 `httpOnly` cookie，并写入非 `httpOnly` 的 `csrf_token`。响应体**不含** `token` 字段别名。
 - `/api/v1/register` 只创建用户，不自动登录；注册成功后需要再调用 `/api/v1/login` 获取 token。
@@ -364,7 +397,7 @@ pnpm test:unit
 - 使用 cookie 认证访问 POST/PATCH/PUT/DELETE 等非安全方法时，需带 `X-CSRF-Token` 请求头；Bearer 认证不受 CSRF 规则影响。
 - `optionalAuthMiddleware` 适合“登录用户和匿名用户都能访问，但返回内容略有差异”的接口，支持 Bearer 和 `access_token` cookie；当前脚手架提供中间件但未默认挂载示例路由。公开内容读接口（新闻/定价）本身无需登录，也不走该中间件。
 - 资源归属校验放在 service 层，例如只能修改自己的资料、只能删除自己的上传任务、只能访问自己的项目与文档。
-- 如果业务后续出现管理员后台、多角色协作或租户权限，再按业务引入 role/permission，不作为前台 Web App starter 的默认复杂度。
+- 如果业务后续出现多角色协作、细粒度权限点或租户权限，再按业务引入完整 RBAC/permission 模型，不作为前台 Web App starter 的默认复杂度。
 
 ### Bearer 与 Cookie 怎么选
 
@@ -395,7 +428,7 @@ pnpm test:unit
 - `GET /api/v1/uploads/large/:uploadId/status` 返回已收到且大小正确的分片下标，用于断点续传。
 - `POST /api/v1/uploads/large/:uploadId/merge` 合并所有分片，服务端会再次校验整文件 MD5 和大小。
 - `DELETE /api/v1/uploads/large/:uploadId` 取消任务并清理临时分片与会话。
-- 上传会话、完成标记和秒传索引保存在本地 `.data/`，最终文件落在 `uploads/large/` 并通过 `/uploads/...` 公开访问。
+- 未合并临时分片、上传会话、完成标记和秒传索引均保存在本地 `.data/`，最终文件落在 `uploads/large/` 并通过 `/uploads/...` 公开访问。
 
 本地磁盘上传适用于单个 Node 进程。同一用户并发合并同一任务时只发布一份文件，重试返回相同 URL。多个进程或实例需要共享的会话、存储和锁。
 

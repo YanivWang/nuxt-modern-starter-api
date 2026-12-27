@@ -2,8 +2,8 @@
  * 文件职责：暴露 Prometheus 指标，提供 RED（Rate / Error / Duration）三类核心信号。
  *
  * 只靠日志排查生产问题意味着「有人去看」才能发现异常；指标让告警可以在无人值守时触发。
- * 标签一律使用路由模板而不是真实 URL：/api/projects/:projectId 是一个时间序列，
- * 而 /api/projects/<uuid> 会为每个 uuid 生成一条序列，很快压垮 Prometheus。
+ * 标签一律使用路由模板而不是真实 URL：/api/v1/projects/:projectId 是一个时间序列，
+ * 而 /api/v1/projects/<uuid> 会为每个 uuid 生成一条序列，很快压垮 Prometheus。
  */
 import { Router } from "express";
 import { Counter, Histogram, Registry, collectDefaultMetrics } from "prom-client";

@@ -12,6 +12,9 @@ src/modules/user/
   user.schema.ts
     /api/v1/me 的 Zod schema
 
+  user.contract.ts
+    PublicUserProfile、UserProfilePlain、UserRole 响应契约与类型定义
+
   user.controller.ts
     当前用户 HTTP 控制器
 
@@ -240,7 +243,9 @@ controller 返回用户信息时只返回安全字段：
 
 ## 测试现状
 
-当前用户基础能力主要由 `tests/integration/auth.integration.test.ts` 间接覆盖：注册、登录后访问 `/api/v1/me`、Bearer 与 Cookie 登录态都会验证不会返回 `password`。`/api/v1/me/profile` 的 GET/PATCH 仍属于当前集成测试 gap，开发用户资料字段时应补充对应测试。
+- `tests/unit/modules/user.service.test.ts` 覆盖基础资料查询、角色归一化与扩展资料 upsert 逻辑。
+- `tests/integration/auth.integration.test.ts` 覆盖注册/登录后 `/api/v1/me`（Bearer 与 Cookie，不返回 `password`）以及 `/api/v1/me/profile` 的头像 500 字符上限与非法日期校验。
+- `tests/integration/response-contract.integration.test.ts` 与 `tests/integration/error-contract.integration.test.ts` 覆盖 `/api/v1/me` 与 `/api/v1/me/profile`（空资料与已填写）的完整响应与错误契约。
 
 ## 常见扩展方式
 
@@ -255,7 +260,7 @@ controller 返回用户信息时只返回安全字段：
 可以新增：
 
 ```text
-GET /api/users/:id
+GET /api/v1/users/:id
 ```
 
 建议复用 `findPublicProfileById()`，但要注意只返回公开字段。

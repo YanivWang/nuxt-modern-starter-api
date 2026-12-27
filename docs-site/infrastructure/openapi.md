@@ -180,13 +180,13 @@ pnpm openapi:check
 
 ## 新增接口时怎么做
 
-以新增 `GET /api/orders` 为例：
+以新增 `GET /api/v1/orders` 为例：
 
 1. 创建或补充入参 Zod schema。
 2. 在对应模块的 `<domain>.contract.ts` 里补响应 schema，并用 `z.infer` 推导 DTO 类型；mapper / service 显式标注这个返回类型。
 3. 在对应路由中挂 `validate(schema)`。
 4. 在 controller 中通过 `getValidated<T>(req)` 读取 `req.validated`。
-5. 在 `src/openapi.ts` 的 `RESPONSE_COMPONENTS` 中登记新 schema，并在 `paths` 中补充 OpenAPI operation（`ok()` 的第三个参数是成功状态码，创建类接口传 `"201"`）。
+5. 在 `src/openapi.ts` 的 `RESPONSE_COMPONENTS` 中登记新 schema，并在 `paths` 中补充 OpenAPI operation（`ok()` 的第三个参数为 `{ created?: boolean; errors?: ExtraErrorStatus[] }`，创建类接口传 `{ created: true, errors: [...] }`）。
 6. 在 `tests/integration/response-contract.integration.test.ts` 中对新端点的真实响应跑一次契约断言。
 7. 运行 `pnpm openapi:generate` 和 `pnpm format`。
 8. 运行 `pnpm run check`。

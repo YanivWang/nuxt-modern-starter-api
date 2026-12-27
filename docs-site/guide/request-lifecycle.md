@@ -153,7 +153,8 @@ Express 4 默认不会自动捕获异步 controller 中 rejected Promise。
 
 - 选装上传后由 `uploadError` 处理 Multer 错误，`LIMIT_FILE_SIZE`、`LIMIT_FILE_COUNT`、`LIMIT_UNEXPECTED_FILE` 转成上传相关中文文案，返回 400。
 - 图片类型守卫：multer `fileFilter` 抛出的「仅支持 jpeg…」错误直接原样返回 400。
-- `AppError`：按 BAD_REQUEST、UNAUTHORIZED、FORBIDDEN、NOT_FOUND、CONFLICT、GONE、INTERNAL 映射状态码；`expose: false` 的错误只返回统一文案。
+- 请求体解析错误：JSON 语法错误或无效请求体大小（`entity.parse.failed`、`request.size.invalid`）返回 400，超出字节或参数数量上限（`entity.too.large`、`parameters.too.many`）返回 413。
+- `AppError`：按 `BAD_REQUEST`、`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、`GONE`、`TOO_MANY_REQUESTS`、`INTERNAL` 映射状态码；`expose: false` 的错误只返回统一文案。
 - Sequelize 未被业务 Service 转换的唯一键冲突：返回通用 `409 资源已存在`。
 - 未知错误返回统一 500，日志只保留错误分类、代码和定位所需的栈帧。
 - 响应头已发送（例如静态文件或流式响应途中出错）：直接 `next(error)` 交给 Express 默认处理，不再改写响应。

@@ -9,7 +9,7 @@
 - Node.js `>=20.19.5`
 - pnpm `>=10.17.0`
 - MySQL 8.x
-- Redis 7.x，默认用于 JWT 黑名单
+- Redis 7.x，用于 JWT 黑名单、分布式限流计数与登录失败锁定
 
 如果只是阅读代码或构建文档，只需要 Node.js 与 pnpm。运行 API 集成测试、本地 API 或 Docker 环境时，需要 MySQL 与 Redis。
 
@@ -82,12 +82,12 @@ pnpm docker:dev
 
 若同时开发 `nuxt-modern-starter` 前端，请保持以下配置一致：
 
-| 配置项                      | 推荐值                       |
-| --------------------------- | ---------------------------- |
-| 前端 `NUXT_PUBLIC_API_BASE` | `http://localhost:2027/api`  |
-| 后端 `CORS_ORIGINS`         | 包含 `http://localhost:3000` |
-| 前端开发地址                | `http://localhost:3000`      |
-| API Docker 网关             | `http://localhost:2027`      |
+| 配置项                      | 推荐值                         |
+| --------------------------- | ------------------------------ |
+| 前端 `NUXT_PUBLIC_API_BASE` | `http://localhost:2027/api/v1` |
+| 后端 `CORS_ORIGINS`         | 包含 `http://localhost:3000`   |
+| 前端开发地址                | `http://localhost:3000`        |
+| API Docker 网关             | `http://localhost:2027`        |
 
 修改 `.env.development` 后需要重建 API 容器，而不是仅 `restart`：
 
@@ -128,12 +128,13 @@ pnpm typecheck
 pnpm lint
 pnpm format:check
 pnpm openapi:check
+pnpm contract:check-consumer
 pnpm test
 pnpm build
 pnpm check
 ```
 
-`pnpm check` 是完整质量门禁，会依次运行架构边界检查、生产环境变量落位检查、类型检查、lint、格式检查、OpenAPI 同步检查、测试和构建。
+`pnpm check` 是完整质量门禁，会依次运行架构边界检查、生产环境变量落位检查、类型检查、lint、格式检查、OpenAPI 同步检查、消费者契约检查、测试和构建。
 
 `env:check` 比对 `.env.production.example` 与生产 Compose 的 `api.environment`：两份清单都是手工维护的，
 漏一个不会报错，表现是「运维照文档改了配置但毫无效果」。CI 中执行的是等价的 `pnpm run check`。
